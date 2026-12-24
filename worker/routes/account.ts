@@ -88,6 +88,7 @@ accountRoutes.post('/delete-account', async (c) => {
     c.env.DB.prepare('DELETE FROM contact_messages WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM notification_prefs WHERE user_id = ?').bind(u.id),
+    c.env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM usage_counters WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM documents WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM cvs WHERE user_id = ?').bind(u.id),

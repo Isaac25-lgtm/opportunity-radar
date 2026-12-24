@@ -32,7 +32,7 @@ const DEFAULT_PREFS: Prefs = {
   quiet_start: null,
   quiet_end: null,
 };
-const DEFAULT_TZ = 'Africa/Kampala';
+export const DEFAULT_TZ = 'Africa/Kampala';
 
 /** Local hour in an IANA timezone (falls back to Africa/Kampala). */
 export function localHour(d: Date, tz: string): number {

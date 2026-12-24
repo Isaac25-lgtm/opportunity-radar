@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
+import { Popups } from './Popups';
 import { ButtonLink, Spinner, cx } from './ui';
 
 export const BRAND_NAVY = '#0b1f44';
@@ -431,6 +432,7 @@ export function AppLayout() {
           <Outlet />
         </main>
         {home && <PublicFooter />}
+        <Popups />
       </div>
     </RequireAuth>
   );

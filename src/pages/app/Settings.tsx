@@ -13,6 +13,7 @@ import {
   Toggle,
   useToast,
 } from '../../components/ui';
+import { DevicePopupsToggle } from '../../components/Popups';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 
@@ -142,9 +143,11 @@ export default function Settings() {
             />
             <Toggle
               label="In-app notifications"
+              description="A list under the bell, and a pop-up card when something new arrives."
               checked={prefs.in_app_enabled}
               onChange={(v) => setPrefs({ ...prefs, in_app_enabled: v })}
             />
+            <DevicePopupsToggle />
             <SelectInput
               label="Match alert frequency"
               value={prefs.frequency}

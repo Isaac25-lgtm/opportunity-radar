@@ -17,6 +17,7 @@ import { APPLICATION_STATUS_LABELS, PROFILE_TYPES } from '../../../shared/consta
 import { HeroSlideshow, type HeroSlide } from '../../components/marketing';
 import { OpportunityCard, type OppSummary } from '../../components/opportunity';
 import { EmptyState, ErrorAlert, Progress, Spinner, cx, useLoad } from '../../components/ui';
+import { DevicePopupsOffer } from '../../components/Popups';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { SEGMENT_LABELS } from '../../../shared/entitlements';
@@ -208,6 +209,8 @@ export default function Dashboard() {
             );
           })}
         </section>
+
+        <DevicePopupsOffer />
 
         <div className="grid gap-8 lg:grid-cols-[1.6fr_1fr]">
           <section>

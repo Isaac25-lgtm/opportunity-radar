@@ -22,6 +22,8 @@
 - **Email is not configured.** Notifications are recorded in-app; email deliveries are marked `skipped` until
   `EMAIL_PROVIDER`, `EMAIL_API_KEY` and `EMAIL_FROM` are set. Password-reset emails therefore cannot be delivered in
   production yet; administrators can help users through the contact form.
+- **Device pop-ups** go to at most 25 devices per 15-minute tick, so a large audience needs a queue. iPhones and iPads show them only
+  after "Add to Home Screen" (iOS 16.4 or later).
 - **WhatsApp/SMS** channels are not implemented.
 - **Business money fields are in Uganda shillings.** Turnover bands, contract sizes and minimum-turnover requirements
   (`turnover_band`, `*_ugx`) predate the international positioning. Companies outside Uganda must convert, and a

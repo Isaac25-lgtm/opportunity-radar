@@ -57,6 +57,10 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
         'Yes. Open “Check a notice”, paste the text or choose the PDF, and we show whether you can apply, what is unclear, the closing time and how well it fits. It is private: we do not save the notice.',
       ],
       [
+        'Can I get pop-up alerts on my phone or computer?',
+        'Yes. Open Settings, find Alerts, and switch on “Pop-ups on this device”. Your browser asks for permission once; after that, new matches and deadlines pop up even when Opportunity Radar is closed. Do this on each device you use. On an iPhone or iPad, first choose Share, then “Add to Home Screen”, and open Opportunity Radar from there.',
+      ],
+      [
         'Why is a score blank?',
         'If your profile does not contain enough information to score an opportunity fairly, we leave it blank instead of guessing. Add skills, fields or service lines to improve it.',
       ],

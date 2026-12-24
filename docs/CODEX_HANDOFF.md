@@ -12,8 +12,8 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
 | Live Worker version | `a8aa0826-f8d3-4fb2-951c-53a60050e47f` at 100%                                                            |
 | Rollback version    | `a1d7e676-647d-472a-bbfa-5569ae2587e6`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
-| Migrations          | `0001` to `0009` applied to production, all additive                                                      |
-| Tests               | 490 passing (Vitest). They need no local server: `npx vitest run`                                         |
+| Migrations          | `0001` to `0010` applied to production, all additive                                                      |
+| Tests               | 497 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
 
 ## 2. What the owner asked for in December
@@ -25,6 +25,8 @@ useful for the reasons behind the design, but where the two differ, the first pa
 3. "give it capabilities to write also ordinary CVs and cover letters without colorings".
 4. "run tests on the browser on the full system functionality and give Codex a handoff".
 5. "look at the dashboard - give it the look of a proper homepage".
+6. "make sure there are pop up notifications".
+7. "make sure it is ADA compliant since I am going to market it abroad".
 
 Left out on purpose, because they need the owner: online payments and trials (merchant account), email (provider), a
 Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, multi-currency company finances, a CI workflow.
@@ -61,6 +63,8 @@ its script retries (`src/lib/lazyPage.ts`). `tests/unit/assets.test.ts` guards t
 edge-to-edge photo greeting (`HeroSlideshow` with `light`; its photos follow the person's profiles), photo cards for the three
 profiles, and the site footer. `AppLayout` lets only `/app` run edge to edge.
 
+**Pop-up notifications** (section 4b).
+
 **Smaller:** closing dates show the earlier of the official and the reader's day; error messages scroll into view; a
 dropped read is retried once (saves never are); page titles; plainer wording.
 
@@ -77,11 +81,24 @@ dropped read is retried once (saves never are); page titles; plainer wording.
 - **Printing:** page numbers use CSS `@page` boxes. An empty `@top-left` box is what turns off Chrome's own date and address
   header. Keep it.
 
+## 4b. Pop-up notifications
+
+- **While the site is open:** `src/components/Popups.tsx` asks `GET /api/notifications/new?after=` every minute and shows up to two
+  cards for 12 seconds. What was already shown is kept in `localStorage` (`popups_seen:<user>`), so a card does not come back.
+- **When the site is closed:** Web Push, with no outside account to pay for. `worker/lib/webPush.ts` signs (VAPID, RFC 8292) and encrypts (RFC 8291)
+  with WebCrypto. The signing key is created on first use and kept in the D1 table `push_key`. **Do not delete that row:** every
+  device would have to switch pop-ups on again.
+- **Sending:** `worker/domain/popups.ts` runs on each tick, before the digests, for at most 25 devices. Deadlines and follow-ups go at once; new
+  matches follow the chosen alert frequency; quiet hours hold everything. A failed send is tried again; a browser that is gone is removed.
+- **Only known push services** are contacted (Google, Mozilla, Apple, Microsoft). `public/sw.js` handles pop-ups only and caches nothing. Keep
+  it that way: a caching worker could bring back the "Something went wrong" bug.
+- Switched on per device in Settings or from the "Never miss a deadline" card. Signing out switches the device off. iPhones need "Add to Home Screen" first.
+
 ## 5. How it was checked
 
 | Check                                                   | Result                                                                                           |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier      | 490 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier      | 497 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version        | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                 | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages | No sideways scrolling, no script errors                                                          |

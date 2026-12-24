@@ -16,7 +16,7 @@ questions for every one: _can you apply?_ and _how well does it fit?_
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Python](https://img.shields.io/badge/AI%20service-Python%20%C2%B7%20FastAPI-3776AB?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-490%20passing-16a34a)
+![Tests](https://img.shields.io/badge/tests-497%20passing-16a34a)
 ![Coverage](https://img.shields.io/badge/opportunities-worldwide-0b0b0c)
 
 <img src="docs/images/home.jpg" alt="Opportunity Radar home page" width="100%" />
@@ -152,15 +152,15 @@ Secrets are set with `npx wrangler secret put NAME`. See the
 
 ## Status
 
-| Area                 | Status                                                        |
-| -------------------- | ------------------------------------------------------------- |
-| CV builder, matching | Live                                                          |
-| Worldwide listings   | Live: World Bank, Grants.gov, remote jobs, plus admin-curated |
-| Plans and limits     | Live; online payments not yet activated                       |
-| Google sign-in       | Built and tested; switches on when Google keys are added      |
-| Email alerts         | In-app now; email delivery once a provider is configured      |
-| Help assistant       | Built (DeepSeek); switches on when its key is set             |
-| AI assistance        | Python AI service built and tested; switches on once hosted   |
+| Area                 | Status                                                                |
+| -------------------- | --------------------------------------------------------------------- |
+| CV builder, matching | Live                                                                  |
+| Worldwide listings   | Live: World Bank, Grants.gov, remote jobs, plus admin-curated         |
+| Plans and limits     | Live; online payments not yet activated                               |
+| Google sign-in       | Built and tested; switches on when Google keys are added              |
+| Email alerts         | In the app and as device pop-ups; email once a provider is configured |
+| Help assistant       | Built (DeepSeek); switches on when its key is set                     |
+| AI assistance        | Python AI service built and tested; switches on once hosted           |
 
 Known gaps are listed honestly in [known limitations](docs/KNOWN_LIMITATIONS.md).
 

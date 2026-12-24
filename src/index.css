@@ -102,6 +102,22 @@
   }
 }
 
+/* Pop-up cards slide in from the edge they sit on. */
+.popup-in {
+  animation: popup-in 0.28s ease-out;
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup-in {
+    animation: none;
+  }
+}
+
 /* A4 CV paper */
 .cv-paper {
   width: 794px;

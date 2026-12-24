@@ -32,6 +32,7 @@ const PRIVACY: Array<[string, string[]]> = [
       'The “Ask Opportunity Radar AI” help assistant is powered by DeepSeek. When you use it, your questions, the earlier messages in that chat, the page you are on and (if you are signed in) the name of your plan are sent to DeepSeek to write the answer. The assistant never sends your name, email, profile, CVs or documents. Chats are kept only in your browser tab and are not saved on our servers. Please do not type personal or confidential details into the chat.',
       'On paid plans, “Check a notice” sends the text of the notice you paste to DeepSeek so it can be read. Your profile, name and email are not sent: the comparison with your profile happens on our own servers. We do not save the notice or the result. Files you choose are read on your device; only their text is sent.',
       'When you write a letter and switch on “Write it with AI”, the work history, education, skills and other facts in the CV you chose, and the notice, are sent to DeepSeek to write it. Your name, email, phone number, address, web links and referees are removed first. The switch is off unless you turn it on, and without it the letter is drafted on our own servers.',
+      'If you turn on pop-ups for a device, the alert is sent through the push service of your browser’s maker (such as Google, Mozilla, Microsoft or Apple). It is encrypted, so they cannot read it. Turning pop-ups off, or signing out, removes that device.',
       'Other AI features, such as reading uploaded CVs, are not currently enabled. If they are introduced, we will update this notice, send the minimum data needed, and never send another user’s data.',
     ],
   ],
@@ -41,7 +42,7 @@ const PRIVACY: Array<[string, string[]]> = [
       'Download a copy of your data from Settings → Export my data.',
       'Correct your data at any time by editing your profiles and CVs.',
       'Delete individual documents, profiles or CVs, or permanently delete your account from Settings. Payment records are kept in anonymised form where required for accounting.',
-      'Turn email alerts off or change their frequency in Settings.',
+      'Turn email alerts and pop-ups off or change their frequency in Settings.',
     ],
   ],
   [

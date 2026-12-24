@@ -1,6 +1,7 @@
 import { Bell, Settings } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, EmptyState, ErrorAlert, PageHeader, Spinner, cx, useLoad } from '../../components/ui';
+import { DevicePopupsOffer } from '../../components/Popups';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { relTime } from '../../lib/format';
@@ -34,6 +35,7 @@ export default function Notifications() {
           </>
         }
       />
+      <DevicePopupsOffer className="mb-6" />
       <ErrorAlert error={error} />
       {loading ? (
         <Spinner />

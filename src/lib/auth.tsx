@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Entitlements } from '../../shared/entitlements';
 import { api } from './api';
+import { turnOffPush } from './push';
 
 export type Me = {
   user: {
@@ -41,6 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const signOut = useCallback(async () => {
+    // While still signed in: this device must not show this person's alerts afterwards.
+    await turnOffPush().catch(() => undefined);
     await api.post('/auth/signout').catch(() => undefined);
     setMe({ user: null });
   }, []);

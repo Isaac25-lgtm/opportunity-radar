@@ -34,6 +34,7 @@ import {
   sendDeliveries,
   tidyUp,
 } from './domain/alerts';
+import { sendPopUps } from './domain/popups';
 import { rereadStored } from './domain/ingestion/reread';
 import { expireStalePayments } from './domain/payments/service';
 
@@ -150,6 +151,7 @@ export async function tick(env: Env, now = new Date()) {
     ['reread', () => rereadStored(env, now)],
     ['alerts', () => processMatchAlerts(env, now)],
     ['reminders', () => processReminders(env, now)],
+    ['popups', () => sendPopUps(env, now)],
     ['digests', () => processDigests(env, now)],
     ['queue_emails', () => queueNoticeEmails(env, now)],
     ['deliveries', () => sendDeliveries(env, now)],
