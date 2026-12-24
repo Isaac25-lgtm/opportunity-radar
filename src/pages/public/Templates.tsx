@@ -14,10 +14,10 @@ export default function Templates() {
           <h1 className="text-[36px] font-semibold sm:text-[46px]">CV templates</h1>
           <p className="mt-3 text-lg text-ink-600">
             Each template uses the same content, so you can switch at any time. Pick an accent colour in the
-            editor.
+            editor, or choose Plain for an ordinary CV with no colour.
           </p>
         </div>
-        <div className="mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           {CV_TEMPLATES.map((t, i) => (
             <Link key={t} to={me.user ? '/app/cvs' : '/signup?next=/app/cvs'} className="group">
               <div className="overflow-hidden rounded-lg shadow-card ring-1 ring-ink-100 transition-all group-hover:-translate-y-1 group-hover:shadow-paper">

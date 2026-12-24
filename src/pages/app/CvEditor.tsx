@@ -168,7 +168,7 @@ function Editor({ id }: { id: string }) {
       else {
         await api.post(`/cvs/${current.id}/export`, { format });
         downloadBlob(
-          await cvToDocx(current.data),
+          await cvToDocx(current.data, current.template),
           `${(current.data.personal.fullName || current.title).replace(/[^\w\- ]+/g, '').trim() || 'CV'}.docx`,
         );
       }

@@ -4,6 +4,7 @@
  */
 import type { CvData } from '../../shared/cv';
 import { rid } from '../../shared/cv';
+import { composeLetter, type LetterKind } from '../../shared/letter';
 import type { Requirements } from '../../shared/schemas';
 import { containsTerm, norm } from './matching/common';
 
@@ -87,6 +88,36 @@ export function tailoredCopy(cv: CvData, a: TailorAnalysis): CvData {
   };
 }
 
+export type LetterTo = {
+  recipient?: string;
+  place?: string;
+  kind?: LetterKind;
+  /** Written the usual way: "24 December 2026". */
+  date?: string;
+};
+
+/** A complete letter around the given paragraphs: heading, date, recipient, "Re:", greeting, sign-off. */
+export function letterAround(
+  cv: CvData,
+  opp: { title: string; organization: string; reference_no?: string | null },
+  to: LetterTo,
+  paragraphs: string[],
+): string {
+  const p = cv.personal;
+  const team = to.kind === 'motivation' ? 'Selection Committee' : 'Hiring Manager';
+  return composeLetter({
+    name: p.fullName,
+    contact: [p.location, p.email, p.phone, p.linkedin, p.website],
+    date: to.date ?? '',
+    recipient: to.recipient,
+    organization: opp.organization,
+    place: to.place,
+    subject: `${opp.title}${opp.reference_no ? ` (reference ${opp.reference_no})` : ''}`,
+    salutation: `Dear ${to.recipient?.split(',')[0].trim() || team},`,
+    paragraphs,
+  });
+}
+
 export function draftCoverLetter(
   cv: CvData,
   opp: {
@@ -96,52 +127,52 @@ export function draftCoverLetter(
     requirements: Partial<Requirements>;
     description: string;
   },
+  to: LetterTo = {},
 ): string {
-  const p = cv.personal;
   const a = analyzeForOpportunity(cv, opp);
   const recent = cv.experience[0];
   const edu = cv.education[0];
-  const lines: string[] = [];
-  lines.push(`Dear ${opp.organization} recruitment team,`);
-  lines.push('');
-  lines.push(
-    `I am writing to apply for the ${opp.title} opportunity${opp.reference_no ? ` (reference ${opp.reference_no})` : ''} at ${opp.organization}.` +
+  const study = to.kind === 'motivation';
+  const at = opp.organization ? ` at ${opp.organization}` : '';
+  const paragraphs: string[] = [
+    `I am writing to apply for ${/^(the|an?)\s/i.test(opp.title) ? '' : 'the '}${opp.title}${/\b(scholarship|fellowship|studentship|programme|program|internship|role|position|post|award|grant)\b/i.test(opp.title) ? '' : study ? ' programme' : ' position'}${at}.` +
       (cv.summary.trim()
         ? ` ${firstSentence(cv.summary)}`
         : ' [Add one sentence about who you are professionally.]'),
-  );
-  lines.push('');
-  if (recent && (recent.title || recent.employer)) {
+  ];
+  const work = () => {
+    if (!recent || !(recent.title || recent.employer))
+      return '[Describe your most relevant experience and one result you can evidence.]';
     const role = [recent.title, recent.employer && `at ${recent.employer}`].filter(Boolean).join(' ');
     // Bulleted duties ("- Run tenders…") read as verbs, so they need a subject in a sentence.
     const duty = firstSentence(recent.description);
     const dutyText = duty
       ? `${isBulleted(recent.description) ? 'I ' : ''}${lowerFirst(duty)}`
       : '[describe your main responsibility]';
-    lines.push(
+    return (
       `${recent.current ? 'In my current role as' : 'Most recently, as'} ${role}, ${dutyText}` +
-        ' [Add one specific achievement with a result you can evidence.]',
+      ' [Add one specific achievement with a result you can evidence.]'
     );
-  } else lines.push('[Describe your most relevant experience and one result you can evidence.]');
-  lines.push('');
-  if (a.matched_skills.length)
-    lines.push(
-      `The notice calls for skills I use regularly, including ${listJoin(a.matched_skills.slice(0, 5))}.`,
-    );
-  if (edu && (edu.degree || edu.institution))
-    lines.push(
-      `I hold ${[edu.degree, edu.institution && `from ${edu.institution}`].filter(Boolean).join(' ')}.`,
-    );
-  lines.push('');
-  lines.push(
-    `I would welcome the opportunity to discuss how I can contribute to ${opp.organization}. Thank you for considering my application.`,
+  };
+  const skills = [
+    a.matched_skills.length
+      ? `The notice calls for skills I use regularly, including ${listJoin(a.matched_skills.slice(0, 5))}.`
+      : '',
+    edu && (edu.degree || edu.institution)
+      ? `My education includes ${[edu.degree, edu.institution && `at ${edu.institution}`].filter(Boolean).join(' ')}.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (study)
+    paragraphs.push(skills, work(), '[Say why this programme fits what you want to study or research next.]');
+  else paragraphs.push(work(), skills);
+  paragraphs.push(
+    study
+      ? 'Thank you for considering my application.'
+      : `I would welcome the opportunity to discuss how I can contribute${opp.organization ? ` to ${opp.organization}` : ''}. Thank you for considering my application.`,
   );
-  lines.push('');
-  lines.push('Yours sincerely,');
-  lines.push(p.fullName || '[Your name]');
-  const contact = [p.email, p.phone].filter(Boolean).join(' · ');
-  if (contact) lines.push(contact);
-  return lines.join('\n');
+  return letterAround(cv, opp, to, paragraphs.filter(Boolean));
 }
 
 const BULLET = /^\s*(?:[-–—•*▪]|\d+[.)])\s+/;

@@ -1,7 +1,10 @@
 import { CV_SECTION_LABELS, dateRange, type CvData, type CvSectionKey } from '../../shared/cv';
+import type { CvTemplate } from '../../shared/constants';
+import { plainCvToDocx } from './plainDocx';
 
 /** Builds an ATS-friendly single-column DOCX from structured CV data (docx is loaded on demand). */
-export async function cvToDocx(d: CvData): Promise<Blob> {
+export async function cvToDocx(d: CvData, template: CvTemplate): Promise<Blob> {
+  if (template === 'plain') return plainCvToDocx(d);
   const { Document, Packer, Paragraph, TextRun, HeadingLevel, BorderStyle, AlignmentType } = await import(
     'docx'
   );
@@ -211,25 +214,6 @@ export async function cvToDocx(d: CvData): Promise<Blob> {
     ],
   });
   return Packer.toBlob(doc);
-}
-
-export function textToDocx(title: string, body: string): Promise<Blob> {
-  return import('docx').then(({ Document, Packer, Paragraph, TextRun }) =>
-    Packer.toBlob(
-      new Document({
-        creator: 'Opportunity Radar',
-        title,
-        styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },
-        sections: [
-          {
-            children: body
-              .split('\n')
-              .map((l) => new Paragraph({ spacing: { after: 120 }, children: [new TextRun(l)] })),
-          },
-        ],
-      }),
-    ),
-  );
 }
 
 /** Extracts plain text from a PDF or DOCX in the browser. Files never leave the device for parsing. */

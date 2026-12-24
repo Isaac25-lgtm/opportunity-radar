@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { CvTemplate } from '../../../shared/constants';
 import type { CvData } from '../../../shared/cv';
-import { Button, ErrorAlert, Spinner } from '../../components/ui';
+import { Button, ErrorAlert, Spinner, cx } from '../../components/ui';
+import { PlainPageStyle } from '../../cv/plain';
 import { CvDocument } from '../../cv/templates';
 import { api } from '../../lib/api';
 
@@ -45,8 +46,10 @@ function PrintView({ id }: { id: string }) {
       </div>
     );
   if (!cv) return <Spinner className="min-h-screen" />;
+  const plain = cv.template === 'plain';
   return (
     <div className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
+      {plain && <PlainPageStyle name={cv.data.personal.fullName} label="CV" />}
       <div className="no-print mx-auto mb-4 flex max-w-[794px] items-center justify-between px-2">
         <p className="text-sm text-ink-600">
           In the print dialog choose <strong>Save as PDF</strong>, paper size A4, and turn off headers and
@@ -56,7 +59,7 @@ function PrintView({ id }: { id: string }) {
           <Printer className="h-4 w-4" /> Print / Save PDF
         </Button>
       </div>
-      <div className="mx-auto w-[794px] shadow-paper print:shadow-none">
+      <div className={cx('mx-auto w-[794px] shadow-paper print:shadow-none', plain && 'print:w-auto')}>
         <CvDocument data={cv.data} template={cv.template} />
       </div>
     </div>

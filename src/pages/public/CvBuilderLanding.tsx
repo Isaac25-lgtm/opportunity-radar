@@ -24,7 +24,7 @@ export default function CvBuilderLanding() {
             <ul className="mt-6 space-y-2 text-[15px] text-ink-700">
               {[
                 'Live preview as you type',
-                'Three templates: modern, ATS-friendly and academic',
+                'Four templates: modern, ATS-friendly, academic and plain (no colour)',
                 'Multiple versions for different roles, with history and restore',
                 'Warnings for missing dates, contacts and descriptions',
               ].map((t) => (

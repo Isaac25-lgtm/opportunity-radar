@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CV_TEMPLATE_LABELS, CV_TEMPLATES, type CvTemplate } from '../../../shared/constants';
 import { formatLimit } from '../../../shared/entitlements';
 import { CvThumb } from '../../components/CvThumb';
+import { NewLetterModal } from '../../components/LetterForm';
 import {
   Button,
   EmptyState,
@@ -32,6 +33,7 @@ export default function CvList() {
   const cvs = useLoad(() => api.get<{ cvs: any[] }>('/cvs'), []);
   const letters = useLoad(() => api.get<{ letters: any[] }>('/cover-letters'), []);
   const [create, setCreate] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const limit = me.plan?.entitlements.max_cvs ?? 1;
@@ -40,15 +42,21 @@ export default function CvList() {
       {dialog}
       <PageHeader
         title="CVs & cover letters"
-        subtitle={`Your plan allows ${formatLimit(limit)} CV${limit === 1 ? '' : 's'}.`}
+        subtitle={`Your plan allows ${formatLimit(limit).toLowerCase()} CV${limit === 1 ? '' : 's'}.`}
         actions={
           <>
             <Link to="/app/cvs/import" className="btn btn-md btn-secondary">
               <FileUp className="h-4 w-4" /> Upload CV
             </Link>
-            <Button onClick={() => setCreate(true)}>
-              <Plus className="h-4 w-4" /> Create new
-            </Button>
+            {tab === 'letters' ? (
+              <Button onClick={() => setWriting(true)} disabled={!cvs.data?.cvs.length}>
+                <Plus className="h-4 w-4" /> Write a letter
+              </Button>
+            ) : (
+              <Button onClick={() => setCreate(true)}>
+                <Plus className="h-4 w-4" /> Create new
+              </Button>
+            )}
           </>
         }
       />
@@ -188,11 +196,22 @@ export default function CvList() {
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<Mail className="h-10 w-10" />} title="No cover letters yet">
-            Open a CV, choose <strong>Tailor</strong> and pick an opportunity to draft a cover letter from
-            your own CV facts.
+          <EmptyState
+            icon={<Mail className="h-10 w-10" />}
+            title="No letters yet"
+            action={
+              cvs.data?.cvs.length ? (
+                <Button onClick={() => setWriting(true)}>Write a letter</Button>
+              ) : (
+                <Button onClick={() => setCreate(true)}>Create a CV first</Button>
+              )
+            }
+          >
+            Write a cover letter or motivation letter for any role, from the facts in your CV. It comes out as
+            an ordinary formal letter in PDF or Word.
           </EmptyState>
         ))}
+      {writing && cvs.data && <NewLetterModal cvs={cvs.data.cvs} onClose={() => setWriting(false)} />}
       {create && (
         <CreateModal
           hasProfile={!!me.profiles?.some((p) => p.type === 'career')}
@@ -295,7 +314,7 @@ function CreateModal({
         ))}
       </div>
       <p className="field-label mt-5">Template</p>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {CV_TEMPLATES.map((t) => (
           <button key={t} onClick={() => setTemplate(t)} className="text-left">
             <div

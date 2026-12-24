@@ -403,7 +403,7 @@ export default function Home() {
             </ButtonLink>
           </div>
           {/* Phones: a swipeable row (the next template peeks in); larger screens: a grid. */}
-          <div className="-mx-5 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:mt-12 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-8 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
+          <div className="-mx-5 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:mt-12 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-8 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
             {CV_TEMPLATES.map((t) => (
               <Link key={t} to={start} className="group w-[78%] flex-none snap-start sm:w-auto">
                 <div className="overflow-hidden rounded-xl border border-line bg-white shadow-panel transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-card">

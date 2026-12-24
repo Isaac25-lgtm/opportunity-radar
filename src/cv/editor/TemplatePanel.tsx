@@ -31,21 +31,25 @@ export function TemplatePanel({
             <ArrowLeft className="h-4 w-4" /> Back to editor
           </button>
         </div>
-        <div className="flex items-center gap-2 px-6 pb-3">
-          {ACCENTS.map((a) => (
-            <button
-              key={a}
-              onClick={() => onAccent(a)}
-              className={cx(
-                'h-7 w-7 rounded-full ring-offset-2 ring-offset-night',
-                cv.data.accent === a && 'ring-2 ring-white',
-              )}
-              style={{ background: a }}
-              aria-label={`Accent colour ${a}`}
-              aria-pressed={cv.data.accent === a}
-            />
-          ))}
-        </div>
+        {cv.template === 'plain' ? (
+          <p className="px-6 pb-3 text-sm text-ink-300">Plain has no accent colour.</p>
+        ) : (
+          <div className="flex items-center gap-2 px-6 pb-3">
+            {ACCENTS.map((a) => (
+              <button
+                key={a}
+                onClick={() => onAccent(a)}
+                className={cx(
+                  'h-7 w-7 rounded-full ring-offset-2 ring-offset-night',
+                  cv.data.accent === a && 'ring-2 ring-white',
+                )}
+                style={{ background: a }}
+                aria-label={`Accent colour ${a}`}
+                aria-pressed={cv.data.accent === a}
+              />
+            ))}
+          </div>
+        )}
         <div className="grid flex-1 grid-cols-3 gap-4 overflow-y-auto px-6 pb-6 lg:grid-cols-2">
           {CV_TEMPLATES.map((t) => (
             <button key={t} onClick={() => onPick(t)} className="text-left">
@@ -62,7 +66,7 @@ export function TemplatePanel({
             </button>
           ))}
         </div>
-        {cv.template === 'academic' && (
+        {(cv.template === 'academic' || cv.template === 'plain') && (
           <div className="px-6 pb-6">
             <button
               onClick={onAcademicOrder}

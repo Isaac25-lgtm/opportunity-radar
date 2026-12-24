@@ -37,6 +37,7 @@ const CvList = p(() => import('./pages/app/CvList'));
 const CvEditor = p(() => import('./pages/app/CvEditor'));
 const CvPrint = p(() => import('./pages/app/CvPrint'));
 const CvImport = p(() => import('./pages/app/CvImport'));
+const LetterPrint = p(() => import('./pages/app/LetterPrint'));
 const CoverLetter = p(() => import('./pages/app/CoverLetter'));
 const Documents = p(() => import('./pages/app/Documents'));
 const Notifications = p(() => import('./pages/app/Notifications'));
@@ -113,6 +114,14 @@ export default function App() {
               element={
                 <RequireAuth>
                   <CvPrint />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="app/cover-letters/:id/print"
+              element={
+                <RequireAuth>
+                  <LetterPrint />
                 </RequireAuth>
               }
             />

@@ -213,3 +213,42 @@ describe('the monthly AI budget', () => {
     expect(helpAnswer('zzz qqq')).toContain('Help centre');
   });
 });
+
+describe('writing letters', () => {
+  it('for a role found elsewhere: simple draft by default, AI only when asked, allowance returned on failure', async () => {
+    const [c, id] = await pro('letters@example.test');
+    const cv = (await c.post('/api/cvs', { title: 'Main', template: 'plain', from: 'blank' })).json.id;
+    const seen = stub(() => answer({ paragraphs: ['I am applying for this role.', 'My work fits it.'] }));
+    const ask = {
+      cv_id: cv,
+      role: 'Data Analyst',
+      organization: 'Example Trust',
+      recipient: 'Dr Maria Santos',
+    };
+
+    const basic = await c.post('/api/cover-letters/draft', ask);
+    expect([basic.status, basic.json.method, seen.length, await used(id)]).toEqual([201, 'basic', 0, 0]);
+    expect(basic.json.body).toContain('Re: Data Analyst\n\nDear Dr Maria Santos,');
+
+    const ai = await c.post('/api/cover-letters/draft', { ...ask, use_ai: true, kind: 'motivation' });
+    expect([ai.json.method, seen.length, await used(id)]).toEqual(['ai', 1, 1]);
+    expect(ai.json.body).toContain('I am applying for this role.\n\nMy work fits it.\n\nYours sincerely,');
+    expect(JSON.stringify(seen[0])).not.toContain('letters@example.test');
+    expect(await spend()).toBeGreaterThan(0);
+
+    vi.unstubAllGlobals();
+    stub(() => new Response('down', { status: 500 }));
+    const down = await c.post('/api/cover-letters/draft', { ...ask, use_ai: true });
+    expect([down.status, down.json.method, await used(id)]).toEqual([201, 'basic', 1]);
+
+    const { letters } = (await c.get('/api/cover-letters')).json;
+    expect(letters.map((l: any) => l.title).sort()).toEqual([
+      'Cover letter — Data Analyst',
+      'Cover letter — Data Analyst',
+      'Motivation letter — Data Analyst',
+    ]);
+    expect((await c.post('/api/cover-letters/draft', { cv_id: cv })).status).toBe(400);
+    const other = await signup(env, 'letters-free@example.test');
+    expect((await other.post('/api/cover-letters/draft', ask)).status).toBe(402);
+  });
+});

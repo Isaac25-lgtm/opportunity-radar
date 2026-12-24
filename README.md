@@ -36,7 +36,7 @@ your profile and does that work for you:
   well it fits. A great fit never hides a requirement you don't meet.
 - **Worldwide.** Choose _Worldwide_, regions such as West Africa, Europe or Asia, or specific countries. Listings
   come from official sources around the world and say where they came from.
-- **A CV builder that never invents facts.** Live A4 preview, three professional templates, PDF and Word export,
+- **A CV builder that never invents facts.** Live A4 preview, four professional templates, PDF and Word export,
   tailored copies per application and cover-letter drafts, all from what you entered.
 - **Help on every page.** The “Ask Opportunity Radar AI” assistant explains plans, matching and the CV builder in
   plain words and links to the right page.

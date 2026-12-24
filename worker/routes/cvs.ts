@@ -19,7 +19,16 @@ import { rateLimit } from '../lib/security';
 import { parseCvText } from '../../shared/cvParser';
 import { incrementUsage, requireFeature, requireWithin, userPlan } from '../lib/store';
 import { newId, nowIso, parseJson } from '../lib/util';
-import { analyzeForOpportunity, draftCoverLetter, tailoredCopy } from '../domain/tailor';
+import {
+  analyzeForOpportunity,
+  draftCoverLetter,
+  letterAround,
+  tailoredCopy,
+  type LetterTo,
+} from '../domain/tailor';
+import { writeLetter } from '../domain/letter';
+import { extractRequirements } from '../domain/ingestion/extract';
+import { LETTER_KIND_LABELS, letterDraftSchema, type LetterKind } from '../../shared/letter';
 
 export const cvRoutes = new Hono<AppEnv>();
 
@@ -297,7 +306,7 @@ cvRoutes.post('/:id/export', async (c) => {
 
 async function loadOpp(env: any, id: string) {
   const o = await env.DB.prepare(
-    "SELECT id, title, organization, description, reference_no, requirements FROM opportunities WHERE id = ? AND moderation = 'approved'",
+    "SELECT id, category, title, organization, description, reference_no, requirements FROM opportunities WHERE id = ? AND moderation = 'approved'",
   )
     .bind(id)
     .first();
@@ -356,9 +365,11 @@ coverLetterRoutes.get('/', async (c) => {
   return c.json({ letters: rows });
 });
 
+const STUDY = new Set(['scholarship', 'fellowship', 'research_grant']);
+
 coverLetterRoutes.post('/draft', async (c) => {
   const u = requireUser(c);
-  const input = await body(c, z.object({ cv_id: z.string().max(60), opportunity_id: z.string().max(60) }));
+  const input = await body(c, letterDraftSchema);
   const plan = await userPlan(c.env, u.id);
   requireFeature(plan, 'cover_letters', 'Cover-letter drafting');
   const cvRow = await c.env.DB.prepare(
@@ -367,24 +378,65 @@ coverLetterRoutes.post('/draft', async (c) => {
     .bind(input.cv_id, u.id)
     .first<any>();
   if (!cvRow) throw notFound('CV not found.');
-  const opp = await loadOpp(c.env, input.opportunity_id);
   const cv = cvDataSchema.parse(parseJson(cvRow.data, {}));
-  const ai = aiProvider(c.env);
-  if (ai.enabled) await rateLimit(c, 'cover-letter-ai', 20, 3600, u.id);
-  let written: string | null = null;
-  if (ai.enabled && (await takeAiRequest(c.env, u.id, plan))) {
-    written = await ai.coverLetter(cv, opp);
-    if (!written) await returnAiRequest(c.env, u.id);
+  const listed = input.opportunity_id ? await loadOpp(c.env, input.opportunity_id) : null;
+  const opp = listed ?? {
+    id: null,
+    title: input.role,
+    organization: input.organization,
+    reference_no: null,
+    description: input.notice,
+    requirements: input.notice ? extractRequirements(input.notice, { title: input.role }) : {},
+  };
+  const kind: LetterKind = input.kind ?? (listed && STUDY.has(listed.category) ? 'motivation' : 'cover');
+  const to: LetterTo = {
+    recipient: input.recipient,
+    place: input.place,
+    kind,
+    date: new Date().toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: u.timezone || 'UTC',
+    }),
+  };
+  let text: string | null = null;
+  const python = aiProvider(c.env);
+  if (input.use_ai && (python.enabled || c.env.DEEPSEEK_API_KEY)) {
+    await rateLimit(c, 'cover-letter-ai', 20, 3600, u.id);
+    if (await takeAiRequest(c.env, u.id, plan)) {
+      if (python.enabled) text = await python.coverLetter(cv, opp);
+      else {
+        const paragraphs = await writeLetter(c.env, cv, {
+          role: opp.title,
+          organization: opp.organization,
+          notice: opp.description ?? '',
+          kind,
+        });
+        text = paragraphs && letterAround(cv, opp, to, paragraphs);
+      }
+      if (!text) await returnAiRequest(c.env, u.id);
+    }
   }
-  const text = written ?? draftCoverLetter(cv, opp);
+  const method = text ? 'ai' : 'basic';
+  text ??= draftCoverLetter(cv, opp, to);
   const id = newId('cl');
   const ts = nowIso();
   await c.env.DB.prepare(
     'INSERT INTO cover_letters (id, user_id, cv_id, opportunity_id, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   )
-    .bind(id, u.id, input.cv_id, opp.id, `Cover letter — ${opp.title}`.slice(0, 150), text, ts, ts)
+    .bind(
+      id,
+      u.id,
+      input.cv_id,
+      opp.id,
+      `${LETTER_KIND_LABELS[kind]} — ${opp.title}`.slice(0, 150),
+      text.slice(0, 10_000),
+      ts,
+      ts,
+    )
     .run();
-  return c.json({ id, body: text }, 201);
+  return c.json({ id, body: text, method }, 201);
 });
 
 coverLetterRoutes.put('/:id', async (c) => {

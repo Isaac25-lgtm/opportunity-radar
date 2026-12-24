@@ -22,7 +22,7 @@ export default function Profiles() {
     <>
       <PageHeader
         title="Your profiles"
-        subtitle={`Each profile is matched only against the opportunities that suit it. Your plan allows ${formatLimit(limit)} active profile${limit === 1 ? '' : 's'}.`}
+        subtitle={`Each profile is matched only against the opportunities that suit it. Your plan allows ${formatLimit(limit).toLowerCase()} active profile${limit === 1 ? '' : 's'}.`}
       />
       {atLimit && data.profiles.length < 3 && (
         <Alert tone="info" className="mb-6">

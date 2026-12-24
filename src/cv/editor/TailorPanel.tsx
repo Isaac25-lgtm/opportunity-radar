@@ -1,7 +1,8 @@
 import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button, ErrorAlert, Modal, Spinner } from '../../components/ui';
+import { UseAi, draftNote, type DraftReply } from '../../components/LetterForm';
+import { Alert, Button, ErrorAlert, Modal, Spinner, useToast } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 
 /** Compare a CV with an opportunity, then create a tailored copy or draft a cover letter. */
@@ -17,6 +18,8 @@ export function TailorPanel({
   onCopy: (id: string) => void;
 }) {
   const nav = useNavigate();
+  const toast = useToast();
+  const [useAi, setUseAi] = useState(false);
   const [oppId, setOppId] = useState(initialOpp ?? '');
   const [saved, setSaved] = useState<any[] | null>(null);
   const [analysis, setAnalysis] = useState<any>(null);
@@ -96,6 +99,7 @@ export function TailorPanel({
             </ul>
           )}
           {upgrade && <Alert tone="warn">Tailored copies are included in every paid plan.</Alert>}
+          <UseAi checked={useAi} onChange={setUseAi} />
           <div className="flex flex-wrap gap-2 pt-2">
             <Button
               loading={busy === 'copy'}
@@ -123,7 +127,13 @@ export function TailorPanel({
               onClick={async () => {
                 setBusy('letter');
                 try {
-                  const r = await api.post('/cover-letters/draft', { cv_id: cvId, opportunity_id: oppId });
+                  const r = await api.post<DraftReply>('/cover-letters/draft', {
+                    cv_id: cvId,
+                    opportunity_id: oppId,
+                    use_ai: useAi,
+                  });
+                  const note = draftNote(r, useAi);
+                  if (note) toast(note, 'info');
                   nav(`/app/cover-letters/${r.id}`);
                 } catch (e) {
                   setErr(e);
@@ -132,7 +142,7 @@ export function TailorPanel({
                 }
               }}
             >
-              Draft cover letter
+              Write a letter
             </Button>
           </div>
         </div>

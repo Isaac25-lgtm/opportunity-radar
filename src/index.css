@@ -128,6 +128,21 @@
   .cv-avoid-break {
     break-inside: avoid;
   }
+  /* Repeat the page padding on every sheet, so page 2 does not start at the very edge of the paper. */
+  .cv-paper,
+  .cv-paper > aside,
+  .cv-paper > main {
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .cv-paper h2 {
+    break-after: avoid;
+  }
+  /* Plain documents use real page margins instead (PlainPageStyle), which leave room for page numbers. */
+  .cv-plain {
+    width: auto;
+    padding: 0 !important;
+  }
 }
 
 /* Help assistant panel height. `vh` first for browsers without `dvh` (Chrome < 108, Safari < 15.4):

@@ -153,17 +153,17 @@ ${Object.values(ELIGIBILITY_LABELS)
 At [Check a notice](/app/check) people paste a notice they found anywhere, or choose a PDF or Word file (read on their own device). They see whether they can apply, what is unclear, the closing time and the fit, and can track it or add the deadline to a calendar. Nothing is saved. Free accounts get a basic reading; paid plans include AI readings that show the exact passage behind each fact.
 
 ## Personal rules
-People can leave out places and employers, say where they may already work, ask for full funding only, and say which qualification they are still finishing. Listings that break these rules are never recommended or alerted, but can still be browsed.
+In the career profile, people can leave out places and employers and say where they may already work. In the academic profile, they can ask for full funding only and say which qualification they are still finishing. Listings that break these rules are never recommended or alerted, but can still be browsed. The business profile has no leave-out list: tenders outside the places the firm chose rank low and are not alerted at the usual setting, and the Where and Country filters narrow the list.
 
 ## Where listings come from (label on each listing)
 ${labels(DISPLAY_STATE_LABELS)}. Sources include the World Bank, Grants.gov, South African and UK government tenders, employers' own career sites, remote-job feeds, and listings checked by the team. Automated sources are checked every six hours; expired listings are hidden.
 
 ## CV builder
-Live A4 preview, three templates (${Object.values(CV_TEMPLATE_LABELS)
+Live A4 preview, four templates (${Object.values(CV_TEMPLATE_LABELS)
     .map((t) => `${t.name}: ${t.blurb}`)
     .join(
       ' ',
-    )}). Start from a profile, from scratch, or import a PDF or Word CV (the file is read on the person's own device and is not uploaded; only the text read from it is sent to the server to split it into sections, and nothing is saved until they review and confirm). Automatic version history. PDF download via the browser's print dialog; Word export on paid plans. Paid plans can make a tailored copy of a CV for a specific opportunity (it reorders existing content and lists matching and missing keywords) and draft cover letters. It never invents facts: anything missing is left as a [bracketed prompt] for the person to fill in.
+    )}). Start from a profile, from scratch, or import a PDF or Word CV (the file is read on the person's own device and is not uploaded; only the text read from it is sent to the server to split it into sections, and nothing is saved until they review and confirm). Automatic version history. PDF download via the browser's print dialog; Word export on paid plans. Paid plans can make a tailored copy of a CV for a specific opportunity (it reorders existing content and lists matching and missing keywords) and write cover letters and motivation letters. A letter can be for a saved listing (Tailor, inside a CV) or for any role found elsewhere ([CVs and cover letters](/app/cvs), Cover letters tab, Write a letter). Letters come out as ordinary formal letters with no colour, with a live preview, PDF and Word. "Write it with AI" is optional and off by default. For an ordinary CV with no colour, choose the Plain template. You cannot write the CV or letter in this chat; point people to those pages. It never invents facts: anything missing is left as a [bracketed prompt] for the person to fill in.
 
 ## Other features
 - Saved: a simple bookmark list of listings ([Saved](/app/saved)). Dismissed listings are hidden from your feed.

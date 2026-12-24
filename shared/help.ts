@@ -32,6 +32,14 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
         'Open the CV, then use “Download PDF”. This opens your browser’s print dialog — choose “Save as PDF”. Word export is included in every paid plan.',
       ],
       [
+        'Can I get an ordinary CV with no colour?',
+        'Yes. Choose the Plain template: black text on white, one column, ruled headings and page numbers. Your content stays the same, so you can switch at any time.',
+      ],
+      [
+        'Can I write a cover letter for a job that is not listed here?',
+        'Yes, on every paid plan. Open CVs, choose the Cover letters tab, then “Write a letter”. Type the role and organisation and paste the notice if you have it. The letter uses only the facts in your CV, and you can edit it and download it as PDF or Word.',
+      ],
+      [
         'Can I restore an older version?',
         'Yes. Versions are saved automatically (at most every 10 minutes) and whenever you choose “Save version”. Open History in the editor to restore one.',
       ],

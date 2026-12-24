@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { CV_SECTION_LABELS, dateRange, type CvData, type CvSectionKey } from '../../shared/cv';
 import type { CvTemplate } from '../../shared/constants';
+import { PlainCv } from './plain';
 
 export const ACCENTS = [
   '#1e3a5f',
@@ -457,10 +458,20 @@ function Academic({ d }: { d: CvData }) {
 }
 
 export function CvDocument({ data, template }: { data: CvData; template: CvTemplate }) {
+  if (template === 'plain')
+    return <PlainCv d={data} sections={visible(data).filter((k) => hasContent(data, k))} />;
   if (template === 'ats') return <Ats d={data} />;
   if (template === 'academic') return <Academic d={data} />;
   return <Modern d={data} />;
 }
+
+/** Space above and below the text on each printed page, in pixels of the 1123 px high A4 page. */
+export const PAGE_PADDING: Record<CvTemplate, [top: number, bottom: number]> = {
+  modern: [44, 44],
+  ats: [48, 48],
+  academic: [52, 52],
+  plain: [53, 64],
+};
 
 export const ACADEMIC_ORDER: CvSectionKey[] = [
   'summary',

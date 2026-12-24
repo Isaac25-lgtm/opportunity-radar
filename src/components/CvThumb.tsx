@@ -1,29 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CvData } from '../../shared/cv';
 import type { CvTemplate } from '../../shared/constants';
-import { CvDocument } from '../cv/templates';
+import { CvDocument, PAGE_PADDING } from '../cv/templates';
 import { cx } from './ui';
 
 const A4_W = 794;
 const A4_H = 1123;
 
+type PaperProps = { className?: string; maxHeight?: number; pageMarks?: boolean };
+
+export function CvThumb({ data, template, ...paper }: PaperProps & { data: CvData; template: CvTemplate }) {
+  return (
+    <PaperThumb padding={PAGE_PADDING[template]} {...paper}>
+      <CvDocument data={data} template={template} />
+    </PaperThumb>
+  );
+}
+
 /**
- * Renders an A4 CV scaled to the width of its container. The height follows the real document
- * height (so multi-page CVs are fully visible) unless capped with maxHeight. Page breaks are marked.
+ * Renders an A4 document scaled to the width of its container. The height follows the real document
+ * height (so longer documents are fully visible) unless capped with maxHeight. Page breaks are marked.
  */
-export function CvThumb({
-  data,
-  template,
+export function PaperThumb({
+  children,
+  padding: [top, bottom],
   className,
   maxHeight,
   pageMarks,
-}: {
-  data: CvData;
-  template: CvTemplate;
-  className?: string;
-  maxHeight?: number;
-  pageMarks?: boolean;
-}) {
+}: PaperProps & { children: ReactNode; padding: [top: number, bottom: number] }) {
   const ref = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.3);
@@ -44,7 +48,9 @@ export function CvThumb({
   }, []);
   const fullH = contentH * scale;
   const h = Math.min(fullH, maxHeight ?? Infinity);
-  const pages = Math.ceil(contentH / A4_H);
+  // Every page has the same space above and below the text.
+  const perPage = A4_H - top - bottom;
+  const pages = Math.max(1, Math.ceil((contentH - top - bottom - 1) / perPage));
   return (
     <div
       ref={ref}
@@ -64,14 +70,14 @@ export function CvThumb({
           pointerEvents: 'none',
         }}
       >
-        <CvDocument data={data} template={template} />
+        {children}
       </div>
       {pageMarks &&
         Array.from({ length: pages - 1 }, (_, i) => (
           <div
             key={i}
             className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-ink-300"
-            style={{ top: (i + 1) * A4_H * scale }}
+            style={{ top: (top + (i + 1) * perPage) * scale }}
           >
             <span className="absolute right-2 top-1 rounded bg-ink-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
               Page {i + 2}

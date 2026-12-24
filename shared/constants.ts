@@ -149,12 +149,16 @@ export const EAST_AFRICA = [
   'Somalia',
 ];
 
-export const CV_TEMPLATES = ['modern', 'ats', 'academic'] as const;
+export const CV_TEMPLATES = ['modern', 'ats', 'academic', 'plain'] as const;
 export type CvTemplate = (typeof CV_TEMPLATES)[number];
 export const CV_TEMPLATE_LABELS: Record<CvTemplate, { name: string; blurb: string }> = {
   modern: { name: 'Executive', blurb: 'Modern two-column layout with a coloured sidebar.' },
   ats: { name: 'Clarity', blurb: 'Single-column, ATS-friendly layout that parses cleanly.' },
   academic: { name: 'Scholar', blurb: 'Academic CV with publications, research and awards first.' },
+  plain: {
+    name: 'Plain',
+    blurb: 'An ordinary CV with no colour: black on white, ruled headings, page numbers.',
+  },
 };
 
 export const DOCUMENT_KINDS = [
