@@ -7,14 +7,14 @@ useful for the reasons behind the design, but where the two differ, the first pa
 
 ## 1. Where things are
 
-| Item                | Value                                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1` at 100%                                                            |
-| Rollback version    | `95c40d3f-9d08-4a47-8a75-b1874f3c006b`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
-| Migrations          | `0001` to `0011` applied to production, all additive                                                      |
-| Tests               | 527 passing (Vitest). They need no local server: `npx vitest run`                                         |
-| Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
+| Item                | Value                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
+| Live Worker version | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1` at 100%                                                           |
+| Rollback version    | `95c40d3f-9d08-4a47-8a75-b1874f3c006b`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Migrations          | `0001` to `0011` applied to production, all additive                                                     |
+| Tests               | 527 passing (Vitest). They need no local server: `npx vitest run`                                        |
+| Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
 
 ## 2. What the owner asked for in December
 
@@ -157,7 +157,7 @@ payments or email (not switched on). After pressing **Download PDF**, Chrome's p
 ## 6. Open items
 
 For the owner: rotate the DeepSeek key before launch · email provider · payment merchant account ·
-Google sign-in keys · GitHub default branch · add more scholarships in the admin console (6 checked ones are live).
+Google sign-in keys · add more scholarships in the admin console (6 checked ones are live).
 
 For the next engineer:
 
