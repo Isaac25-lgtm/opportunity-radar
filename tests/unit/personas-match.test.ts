@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { CATEGORIES_BY_PROFILE } from '../../shared/constants';
 import { requirementsSchema } from '../../shared/schemas';
 import { matchProfile, rankMatches } from '../../worker/domain/matching';
+import { rememberRates } from '../../worker/lib/rates';
 import { FIXTURE_OPPORTUNITIES, PERSONAS } from '../fixtures/personas';
+
+// A round rate: some fixture tenders state their minimum turnover in shillings.
+rememberRates({ USD: 1, UGX: 3700 });
 
 describe.each(PERSONAS.map((p) => [p.name, p] as const))('%s', (_n, p) => {
   const ranked = rankMatches(

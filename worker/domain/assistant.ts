@@ -175,6 +175,9 @@ Live A4 preview, four templates (${Object.values(CV_TEMPLATE_LABELS)
 - Business profiles record registrations, certificates, yearly turnover, years in business and past contracts, because tenders often require them. Nothing is assumed: missing details make a tender "We need more details".
 - Settings: change your password, connect Google sign-in (when available), change your timezone, export all your data, or permanently delete your account.
 
+## Currency
+Plans are priced and charged in US dollars. The site also shows about how much that is in the person's own currency, chosen from the country in their profile or, without one, the country they are visiting from. They can change it with "Show amounts in" at the bottom of public pages or in [Settings](/app/settings). Converted amounts are approximate and use daily rates. You do not know today's rate, so never convert an amount yourself.
+
 ## Plans (current prices; browsing every listing is free on every plan; limits are enforced by the server)
 ${planLines(plans)}
 ${

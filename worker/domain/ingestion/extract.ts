@@ -244,6 +244,30 @@ function degrees(list: string[]) {
 
 /* ------------------------------------------------------------------ Main */
 
+/** How notices write currencies. "$" alone is left out: it could be several countries. */
+const CURRENCY_SIGNS: Record<string, string> = {
+  ugx: 'UGX',
+  ush: 'UGX',
+  ushs: 'UGX',
+  shs: 'UGX',
+  usd: 'USD',
+  us$: 'USD',
+  eur: 'EUR',
+  '€': 'EUR',
+  gbp: 'GBP',
+  '£': 'GBP',
+  kes: 'KES',
+  ksh: 'KES',
+  zar: 'ZAR',
+  r: 'ZAR',
+  ngn: 'NGN',
+  '₦': 'NGN',
+  tzs: 'TZS',
+  rwf: 'RWF',
+  ghs: 'GHS',
+  inr: 'INR',
+};
+
 export function extractRequirements(
   text: string,
   opts: { category?: string; title?: string } = {},
@@ -374,18 +398,29 @@ export function extractRequirements(
   if (statedIn(list, /\buganda registration services bureau|\bursb\b/i).length) lic.push('URSB registration');
   if (lic.length) r.licenses = lic;
   const turnoverText = statedIn(list, /annual turnover/i).join(' ');
-  const turnover = turnoverText.match(
-    /annual turnover.{0,60}?\b(UGX|USh?s?|Shs\.?|USD|US\$|\$|EUR|€|GBP|£|KES|KSh|ZAR|R|NGN|₦|TZS|RWF|GHS|INR)?\s?([\d,]+(?:\.\d+)?)\s*(million|billion|m|bn)?\s*(UGX|USD|EUR|GBP|KES|ZAR|NGN)?/i,
-  );
-  if (turnover) {
-    let n = Number(turnover[2].replace(/,/g, ''));
-    const unit = (turnover[3] ?? '').toLowerCase();
+  // An amount with its currency first: a year often comes before it ("annual turnover for 2023 of USD 2 million").
+  const turnover =
+    turnoverText.match(
+      /annual turnover.{0,60}?(?<!\w)(?<cur>UGX|USh?s?|Shs\.?|USD|US\$|\$|EUR|€|GBP|£|KES|KSh|ZAR|R|NGN|₦|TZS|RWF|GHS|INR)\s?(?<n>\d[\d,]*(?:\.\d+)?)\s*(?<unit>million|billion|m\b|bn\b)?/i,
+    ) ??
+    turnoverText.match(
+      /annual turnover.{0,60}?(?<!\w)(?<n>\d[\d,]*(?:\.\d+)?)\s*(?<unit>million|billion|m\b|bn\b)?\s*(?<cur>UGX|USD|EUR|GBP|KES|ZAR|NGN|TZS|RWF|GHS|INR)\b/i,
+    );
+  if (turnover?.groups) {
+    let n = Number(turnover.groups.n.replace(/,/g, ''));
+    const unit = (turnover.groups.unit ?? '').toLowerCase();
     if (unit.startsWith('m')) n *= 1e6;
     if (unit.startsWith('b')) n *= 1e9;
-    const cur = (turnover[1] ?? turnover[4] ?? '').trim();
-    if (n > 0 && /^(?:ugx|ush?s?|shs\.?)$/i.test(cur) && !/^us$/i.test(cur)) r.min_turnover_ugx = n;
-    else if (n > 0) r.min_turnover_text = `${cur ? `${cur} ` : ''}${n.toLocaleString('en-US')}`.slice(0, 60);
-  } else if (turnoverText) r.min_turnover_text = 'an amount stated in the notice';
+    const cur = turnover.groups.cur;
+    const code = CURRENCY_SIGNS[cur.toLowerCase().replace(/\.$/, '')];
+    if (n <= 0) r.min_turnover_text = 'an amount stated in the notice';
+    else if (code) {
+      r.min_turnover_amount = n;
+      r.min_turnover_currency = code;
+    } else r.min_turnover_text = `${cur} ${n.toLocaleString('en-US')}`.slice(0, 60);
+  }
+  // A number without a currency may be a year or a clause number, so it is not repeated.
+  else if (turnoverText) r.min_turnover_text = 'an amount stated in the notice';
   const past = statedIn(list, /(?:similar|comparable)\s+(?:\w+\s+){0,2}(?:contracts|assignments|projects)/i)
     .join(' ')
     .toLowerCase()

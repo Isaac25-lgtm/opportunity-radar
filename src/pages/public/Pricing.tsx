@@ -7,7 +7,7 @@ import {
   formatLimit,
   type Entitlements,
 } from '../../../shared/entitlements';
-import { PlanCards, usePlans } from '../../components/PlanCards';
+import { PlanCards, PriceNote, usePlans } from '../../components/PlanCards';
 import { Alert, Spinner } from '../../components/ui';
 
 export function PlanValue({ k, v }: { k: keyof Entitlements; v: Entitlements[keyof Entitlements] }) {
@@ -48,6 +48,7 @@ export default function Pricing() {
         <div className="mt-10">
           <h2 className="sr-only">Plans</h2>
           <PlanCards plans={data.plans} />
+          <PriceNote />
         </div>
         <h2 id="compare" className="mb-4 mt-16 text-2xl font-semibold">
           Compare plans
@@ -89,8 +90,7 @@ export default function Pricing() {
             </tbody>
           </table>
           <p className="mt-4 text-xs text-ink-500">
-            Prices in US dollars, billed monthly. Plans do not renew automatically; you choose when to pay
-            again. AI assistance is not yet enabled.
+            Plans are paid in US dollars and do not renew automatically; you choose when to pay again.
           </p>
         </div>
       </div>

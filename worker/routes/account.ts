@@ -101,7 +101,7 @@ accountRoutes.post('/delete-account', async (c) => {
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM user_identities WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare(
-      "UPDATE users SET email = ?, name = 'Deleted user', password_hash = 'x', status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?",
+      "UPDATE users SET email = ?, name = 'Deleted user', password_hash = 'x', currency = NULL, status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?",
     ).bind(tomb, ts, ts, u.id),
   ]);
   await audit(c.env, u.id, 'user.deleted', 'user', u.id);

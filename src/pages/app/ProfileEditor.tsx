@@ -2,18 +2,21 @@ import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PROFILE_TYPES, type ProfileType } from '../../../shared/constants';
+import { countryCode, currencyOfCountry } from '../../../shared/currency';
 import { profileCompleteness } from '../../../shared/completeness';
 import { FormSections } from '../../components/FormBuilder';
 import { Button, ErrorAlert, Progress, Spinner, useConfirm, useToast } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { PROFILE_META, PROFILE_SECTIONS } from './profileConfigs';
+import { useMoney } from '../../lib/money';
+import { PROFILE_META, profileSections } from './profileConfigs';
 
 export default function ProfileEditor() {
   const { type } = useParams() as { type: ProfileType };
   const nav = useNavigate();
   const toast = useToast();
   const { refresh } = useAuth();
+  const money = useMoney();
   const { confirm, dialog } = useConfirm();
   const [data, setData] = useState<Record<string, any> | null>(null);
   const [exists, setExists] = useState(false);
@@ -48,16 +51,26 @@ export default function ProfileEditor() {
   );
   if (!valid) return <ErrorAlert error="Unknown profile type." />;
   if (!data) return err ? <ErrorAlert error={err} /> : <Spinner />;
+  // Company amounts follow the country picked in this form, then the currency used on the rest of the site.
+  const home = type === 'business' ? countryCode(data.registration_country) : null;
+  const homeCurrency = home ? currencyOfCountry(home) : money.currency;
+  const shown =
+    type === 'business' ? { ...data, contract_currency: data.contract_currency || homeCurrency } : data;
   const details = err instanceof ApiError ? (err.details ?? {}) : {};
 
   const save = async () => {
     setBusy(true);
     setErr(null);
     try {
-      await api.put(`/profiles/${type}`, { data });
+      const sizes = data.preferred_contract_min || data.preferred_contract_max;
+      const next = sizes ? shown : data;
+      await api.put(`/profiles/${type}`, { data: next });
+      setData(next);
       setExists(true);
       setDirty(false);
       await refresh();
+      // The country may have changed.
+      void money.reload();
       toast('Profile saved');
     } catch (e) {
       setErr(e);
@@ -97,8 +110,8 @@ export default function ProfileEditor() {
       </p>
       <ErrorAlert error={err} className="mb-4" />
       <FormSections
-        sections={PROFILE_SECTIONS[type]}
-        data={data}
+        sections={profileSections(type, homeCurrency, money.rates)}
+        data={shown}
         errors={details}
         onChange={(k, v) => {
           setData((d) => ({ ...d, [k]: v }));

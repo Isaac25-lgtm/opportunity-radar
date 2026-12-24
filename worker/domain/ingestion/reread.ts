@@ -6,7 +6,7 @@ import { nowIso, parseJson } from '../../lib/util';
 import { extractRequirements } from './extract';
 
 /** Raise this whenever the way notices are read changes, so stored listings are read again. */
-export const EXTRACTOR_VERSION = 2;
+export const EXTRACTOR_VERSION = 3;
 
 /**
  * Read stored notices again after the reader improves. Only automatically read, open listings; facts that came

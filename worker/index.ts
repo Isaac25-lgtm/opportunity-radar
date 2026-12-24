@@ -35,6 +35,8 @@ import {
   tidyUp,
 } from './domain/alerts';
 import { sendPopUps } from './domain/popups';
+import { isCurrency, countryCode, countryName, currencyOfCountry } from '../shared/currency';
+import { loadRates, refreshRates } from './lib/rates';
 import { rereadStored } from './domain/ingestion/reread';
 import { expireStalePayments } from './domain/payments/service';
 
@@ -76,6 +78,47 @@ app.get('/public/sources', async (c) => {
   });
 });
 
+/**
+ * Which currency to show amounts in, and the day's rates. In order: the person's own choice, the country in their
+ * profile, the country the visit comes from (Cloudflare tells us; it is not stored), US dollars.
+ */
+app.get('/public/money', async (c) => {
+  const u = c.get('user');
+  const known = await loadRates(c.env);
+  const from = String(
+    (c.req.raw as { cf?: { country?: string } }).cf?.country ?? c.req.header('cf-ipcountry') ?? '',
+  );
+  let country = /^[A-Z]{2}$/.test(from) && from !== 'XX' ? from : null;
+  let source: 'chosen' | 'profile' | 'visit' | 'default' = country ? 'visit' : 'default';
+  if (u) {
+    const row = await c.env.DB.prepare(
+      `SELECT COALESCE(NULLIF(json_extract(data, '$.country'), ''), NULLIF(json_extract(data, '$.residence_country'), ''),
+         NULLIF(json_extract(data, '$.registration_country'), '')) AS country
+       FROM profiles WHERE user_id = ? AND deleted_at IS NULL
+       ORDER BY CASE type WHEN 'career' THEN 0 WHEN 'academic' THEN 1 ELSE 2 END`,
+    )
+      .bind(u.id)
+      .all<{ country: string | null }>();
+    const home = row.results.map((r) => countryCode(r.country)).find(Boolean);
+    if (home) {
+      country = home;
+      source = 'profile';
+    }
+  }
+  const usable = (cur: string) => cur === 'USD' || !!known?.rates[cur];
+  const automatic = usable(currencyOfCountry(country)) ? currencyOfCountry(country) : 'USD';
+  const chosen = u && isCurrency(u.currency) && usable(u.currency) ? u.currency : null;
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    currency: chosen ?? automatic,
+    automatic,
+    source: chosen ? 'chosen' : source,
+    country: country ? countryName(country) : null,
+    rates: known?.rates ?? { USD: 1 },
+    as_of: known?.as_of ?? null,
+  });
+});
+
 app.post('/public/contact', async (c) => {
   await rateLimit(c, 'contact', 5, 3600);
   const input = await body(
@@ -83,7 +126,15 @@ app.post('/public/contact', async (c) => {
     z.object({
       name: z.string().trim().min(2).max(120),
       email: z.string().trim().email().max(200),
-      topic: z.enum(['account', 'opportunity', 'payment', 'privacy', 'accessibility', 'partnership', 'other']),
+      topic: z.enum([
+        'account',
+        'opportunity',
+        'payment',
+        'privacy',
+        'accessibility',
+        'partnership',
+        'other',
+      ]),
       message: z.string().trim().min(10).max(5000),
     }),
   );
@@ -144,6 +195,7 @@ app.onError((err, c) => {
 /** One scheduler tick (cron every 15 minutes). Each step is bounded and isolated. */
 export async function tick(env: Env, now = new Date()) {
   const steps: Array<[string, () => Promise<unknown>]> = [
+    ['rates', () => refreshRates(env, now)],
     ['recover', () => recoverStaleRuns(env, now)],
     ['schedule', () => maybeStartScheduledRun(env, now)],
     ['drain', () => drainTasks(env, { now })],

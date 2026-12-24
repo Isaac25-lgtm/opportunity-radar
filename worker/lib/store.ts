@@ -1,3 +1,4 @@
+import { loadRates } from './rates';
 import type { Env } from '../env';
 import {
   FREE_ENTITLEMENTS,
@@ -59,6 +60,8 @@ export async function setConfig(env: Env, key: string, value: unknown, actorId: 
 }
 
 export async function getWeights(env: Env): Promise<Record<ProfileType, Weights>> {
+  // Matching compares amounts in different currencies, so the rates have to be in memory by then.
+  await loadRates(env);
   return mergeWeights(await getConfig(env, 'matching.weights', {}));
 }
 

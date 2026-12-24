@@ -25,10 +25,9 @@
 - **Device pop-ups** go to at most 25 devices per 15-minute tick, so a large audience needs a queue. iPhones and iPads show them only
   after "Add to Home Screen" (iOS 16.4 or later).
 - **WhatsApp/SMS** channels are not implemented.
-- **Business money fields are in Uganda shillings.** Turnover bands, contract sizes and minimum-turnover requirements
-  (`turnover_band`, `*_ugx`) predate the international positioning. Companies outside Uganda must convert, and a
-  notice's minimum in another currency is not converted. A currency-aware model (amount + currency, with FX) is the
-  next step for international tenders.
+- **Local amounts are estimates.** They use one public daily rate, which differs from what a bank charges, and in some countries from
+  the everyday rate. Payment is in US dollars. A VPN or travel changes the detected country; people can choose their currency.
+- **The site is in English only.** Currency follows the country; language does not.
 - **Prices are in US dollars.** Pesapal accepts USD card payments; whether mobile-money methods are offered for USD
   depends on the merchant account. Confirm with Pesapal before launch, or offer local-currency prices per country.
 - **No company capability statement.** Companies get tender matching and a tracker, but the CV builder produces

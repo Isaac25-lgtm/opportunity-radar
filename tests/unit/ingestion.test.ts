@@ -248,7 +248,8 @@ describe('requirement extraction', () => {
     expect(r.tax_clearance_required).toBe(true);
     expect(r.licenses).toContain('Trading licence');
     expect(r.certifications).toEqual(expect.arrayContaining(['PPDA register of providers', 'ISO 9001']));
-    expect(r.min_turnover_ugx).toBe(500_000_000);
+    expect(r.min_turnover_amount).toBe(500_000_000);
+    expect(r.min_turnover_currency).toBe('UGX');
     expect(r.min_past_contracts).toBe(2);
     expect(r.applicant_type).toBe('business');
     expect(r.required_documents).toContain('Bid security / bid-securing declaration');

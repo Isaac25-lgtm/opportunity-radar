@@ -7,6 +7,7 @@ import {
   EDUCATION_LEVELS,
   OPPORTUNITY_CATEGORIES,
 } from '../../../shared/constants';
+import { CURRENCIES, currencyName } from '../../../shared/currency';
 import { FormSections, type SectionDef } from '../../components/FormBuilder';
 import {
   Alert,
@@ -114,7 +115,14 @@ const REQ: SectionDef[] = [
       { key: 'languages', label: 'Languages', type: 'tags' },
       { key: 'registration_required', label: 'Registered business required', type: 'tristate' },
       { key: 'tax_clearance_required', label: 'Tax clearance required', type: 'tristate' },
-      { key: 'min_turnover_ugx', label: 'Minimum turnover (UGX)', type: 'number', min: 0 },
+      { key: 'min_turnover_amount', label: 'Minimum turnover', type: 'number', min: 0 },
+      {
+        key: 'min_turnover_currency',
+        label: 'Currency of the minimum turnover',
+        type: 'select',
+        options: CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` })),
+        placeholder: 'US dollars',
+      },
       { key: 'min_years_in_operation', label: 'Minimum years in operation', type: 'number', min: 0 },
       { key: 'min_past_contracts', label: 'Minimum similar past contracts', type: 'number', min: 0 },
       {

@@ -274,7 +274,7 @@ const business = {
   service_lines: ['medical equipment', 'laboratory supplies'],
   industries: ['health'],
   year_established: 2015,
-  turnover_band: '200m_1b',
+  turnover_band: '50k_250k',
   certifications: ['PPDA register of providers'],
   licenses: ['Trading licence'],
   tax_compliance: 'valid',
@@ -314,7 +314,11 @@ describe('business matching', () => {
   it('flags missing certifications and unconfirmed turnover instead of assuming them', () => {
     const m = matchProfile(
       { id: 'b', type: 'business', data: { ...business, turnover_band: null, certifications: [] } },
-      tender({ certifications: ['ISO 9001'], min_turnover_ugx: 500_000_000 }),
+      tender({
+        certifications: ['ISO 9001'],
+        min_turnover_amount: 500_000_000,
+        min_turnover_currency: 'UGX',
+      }),
       undefined,
       NOW,
     );
@@ -325,8 +329,8 @@ describe('business matching', () => {
 
   it('rejects when stated turnover is clearly below the minimum', () => {
     const m = matchProfile(
-      { id: 'b', type: 'business', data: { ...business, turnover_band: 'lt_50m' } },
-      tender({ min_turnover_ugx: 2_000_000_000 }),
+      { id: 'b', type: 'business', data: { ...business, turnover_band: 'lt_15k' } },
+      tender({ min_turnover_amount: 500_000, min_turnover_currency: 'USD' }),
       undefined,
       NOW,
     );

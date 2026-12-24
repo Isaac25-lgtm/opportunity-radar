@@ -1,3 +1,4 @@
+import { isCurrency } from './currency';
 import { z } from 'zod';
 import {
   APPLICATION_STATUSES,
@@ -144,13 +145,22 @@ export const academicProfileSchema = z.object({
 });
 export type AcademicProfile = z.infer<typeof academicProfileSchema>;
 
+const currencyCode = z
+  .string()
+  .refine((v) => v === '' || isCurrency(v), 'Choose a currency from the list.')
+  .nullable()
+  .optional()
+  .default(null);
+
 /* ---------------- Business profile ---------------- */
+/** Yearly turnover in US dollars. The form also shows each band in the person's own currency. */
 export const TURNOVER_BANDS = {
-  lt_50m: { label: 'Under UGX 50M', min: 0, max: 50_000_000 },
-  '50m_200m': { label: 'UGX 50M – 200M', min: 50_000_000, max: 200_000_000 },
-  '200m_1b': { label: 'UGX 200M – 1B', min: 200_000_000, max: 1_000_000_000 },
-  '1b_5b': { label: 'UGX 1B – 5B', min: 1_000_000_000, max: 5_000_000_000 },
-  gt_5b: { label: 'Over UGX 5B', min: 5_000_000_000, max: Number.MAX_SAFE_INTEGER },
+  lt_15k: { label: 'Under $15,000', min: 0, max: 15_000 },
+  '15k_50k': { label: '$15,000 – $50,000', min: 15_000, max: 50_000 },
+  '50k_250k': { label: '$50,000 – $250,000', min: 50_000, max: 250_000 },
+  '250k_1m': { label: '$250,000 – $1M', min: 250_000, max: 1_000_000 },
+  '1m_5m': { label: '$1M – $5M', min: 1_000_000, max: 5_000_000 },
+  gt_5m: { label: 'Over $5M', min: 5_000_000, max: Number.MAX_SAFE_INTEGER },
 } as const;
 export type TurnoverBand = keyof typeof TURNOVER_BANDS;
 
@@ -193,8 +203,10 @@ export const businessProfileSchema = z.object({
   tax_compliance: z.enum(['valid', 'expired', 'unknown']).optional().default('unknown'),
   ppda_registered: z.boolean().nullable().optional().default(null),
   supplier_classifications: list(120, 10),
-  preferred_contract_min_ugx: optNum,
-  preferred_contract_max_ugx: optNum,
+  /** Currency of the two contract sizes below. */
+  contract_currency: currencyCode,
+  preferred_contract_min: optNum,
+  preferred_contract_max: optNum,
   preferred_geographies: list(120, 30),
   preferred_buyers: list(150, 30),
   consortium_willing: z.boolean().nullable().optional().default(null),
@@ -237,8 +249,9 @@ export const requirementsSchema = z.object({
   licenses: list(150, 30),
   registration_required: z.boolean().nullable().optional().default(null),
   tax_clearance_required: z.boolean().nullable().optional().default(null),
-  min_turnover_ugx: optNum,
-  /** Turnover stated in another currency, as written (e.g. "USD 500,000"). */
+  min_turnover_amount: optNum,
+  min_turnover_currency: currencyCode,
+  /** As written, when the notice does not make the currency clear (e.g. "$ 500,000"). */
   min_turnover_text: optStr(60),
   min_years_in_operation: optNum,
   min_past_contracts: optNum,

@@ -13,7 +13,7 @@ import {
 import { Link } from 'react-router-dom';
 import { CV_TEMPLATE_LABELS, CV_TEMPLATES } from '../../../shared/constants';
 import { CvThumb } from '../../components/CvThumb';
-import { PlanCards, usePlans } from '../../components/PlanCards';
+import { PlanCards, PriceNote, usePlans } from '../../components/PlanCards';
 import { Faq, HeroSlideshow, SectionHeading, type HeroSlide } from '../../components/marketing';
 import { ScoreRing, VerificationBadge } from '../../components/opportunity';
 import { ButtonLink, useLoad } from '../../components/ui';
@@ -499,12 +499,11 @@ function HomePricing() {
         <div className="mt-14">
           <PlanCards plans={data.plans} />
         </div>
-        <p className="mt-8 text-center text-[14.5px] text-ink-500">
-          Prices in US dollars, billed monthly. Plans do not renew automatically.{' '}
+        <PriceNote>
           <Link to="/pricing" className="font-medium text-ink underline-offset-4 hover:underline">
             Compare every feature →
           </Link>
-        </p>
+        </PriceNote>
       </div>
     </section>
   );

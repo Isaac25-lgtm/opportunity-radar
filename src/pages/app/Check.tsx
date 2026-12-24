@@ -17,6 +17,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { saveDeadline } from '../../lib/calendar';
 import { deadlineLabel, fmtDateTime } from '../../lib/format';
+import { useMoney } from '../../lib/money';
 import { PROFILE_META } from './profileConfigs';
 
 type Result = {
@@ -49,7 +50,7 @@ const BUSINESS = [
 ];
 const DRAFT = 'or-check-draft';
 
-function facts(n: Result['notice']): Array<[string, string]> {
+function facts(n: Result['notice'], money: ReturnType<typeof useMoney>): Array<[string, string]> {
   const r = n.requirements;
   const list = (v: string[]) => v.join(', ');
   const rows: Array<[string, string | null | undefined | false]> = [
@@ -64,7 +65,9 @@ function facts(n: Result['notice']): Array<[string, string]> {
     ['Similar contracts', r.min_past_contracts && `At least ${r.min_past_contracts}`],
     [
       'Minimum turnover',
-      r.min_turnover_text || (r.min_turnover_ugx && `UGX ${Number(r.min_turnover_ugx).toLocaleString()}`),
+      r.min_turnover_amount
+        ? money.stated(Number(r.min_turnover_amount), r.min_turnover_currency || 'USD')
+        : r.min_turnover_text,
     ],
     ['Funding', r.funding !== 'unknown' && (r.funding === 'full' ? 'Full funding' : 'Partial funding')],
     ['Documents', r.required_documents?.length > 0 && list(r.required_documents)],
@@ -77,6 +80,7 @@ function facts(n: Result['notice']): Array<[string, string]> {
 export default function Check() {
   const toast = useToast();
   const { me } = useAuth();
+  const money = useMoney();
   const file = useRef<HTMLInputElement>(null);
   const out = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(() => {
@@ -239,7 +243,7 @@ export default function Check() {
                 </p>
               )}
               <dl className="mt-5 grid gap-x-6 gap-y-3 sm:grid-cols-[190px_1fr]">
-                {facts(n).map(([k, v]) => (
+                {facts(n, money).map(([k, v]) => (
                   <div key={k} className="contents">
                     <dt className="text-sm font-semibold text-ink-500">{k}</dt>
                     <dd className="break-words text-sm text-ink-800">{v}</dd>

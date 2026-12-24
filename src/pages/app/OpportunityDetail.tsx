@@ -14,6 +14,8 @@ import {
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CATEGORY_LABELS, EDUCATION_LABELS } from '../../../shared/constants';
+import { convert, formatAmount, parsePay, parseStated, roughly } from '../../../shared/currency';
+import { useMoney } from '../../lib/money';
 import {
   CategoryChip,
   MatchPanel,
@@ -70,7 +72,30 @@ const EVENT_LABEL: Record<string, string> = {
   link_checked: 'Link checked',
 };
 
+/** After a published contract value or salary: about how much it is in the person's own currency. */
+function OwnCurrency({ field, text }: { field: string; text: unknown }) {
+  const { about, currency, rates } = useMoney();
+  if (field === 'value') {
+    const v = parseStated(text);
+    const own = v && about(v.amount, v.currency);
+    return own ? <span className="text-ink-500"> ({own})</span> : null;
+  }
+  const pay = field === 'salary' && currency !== 'USD' ? parsePay(text) : null;
+  const from = pay && convert(pay.from, 'USD', currency, rates);
+  const to = pay && convert(pay.to, 'USD', currency, rates);
+  if (!pay || !from || !to) return null;
+  const range = [...new Set([from, to].map((n) => formatAmount(roughly(n), currency)))].join(' – ');
+  return (
+    <span className="text-ink-500">
+      {' '}
+      (about {range}
+      {pay.per} if these are US dollars)
+    </span>
+  );
+}
+
 function Req({ r }: { r: Record<string, any> }) {
+  const money = useMoney();
   const rows: Array<[string, string]> = [];
   const list = (v: unknown) => (Array.isArray(v) && v.length ? v.join(', ') : '');
   if (r.applicant_type && r.applicant_type !== 'unknown')
@@ -110,8 +135,11 @@ function Req({ r }: { r: Record<string, any> }) {
     rows.push(['Funding', r.funding === 'full' ? 'Fully funded' : 'Partially funded']);
   if (r.registration_required) rows.push(['Registration', 'Registered business required']);
   if (r.tax_clearance_required) rows.push(['Tax', 'Valid tax clearance required']);
-  if (r.min_turnover_ugx)
-    rows.push(['Minimum turnover', `UGX ${Number(r.min_turnover_ugx).toLocaleString()}`]);
+  if (r.min_turnover_amount)
+    rows.push([
+      'Minimum turnover',
+      money.stated(Number(r.min_turnover_amount), r.min_turnover_currency || 'USD'),
+    ]);
   if (r.min_turnover_text) rows.push(['Minimum turnover', r.min_turnover_text]);
   if (r.min_years_in_operation) rows.push(['Years in operation', `${r.min_years_in_operation}+`]);
   if (r.min_past_contracts) rows.push(['Similar past contracts', `${r.min_past_contracts}+`]);
@@ -369,7 +397,10 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
                   .map(([k, v]) => (
                     <div key={k} className="contents">
                       <dt className="font-semibold capitalize text-ink-500">{k.replace(/_/g, ' ')}</dt>
-                      <dd className="break-words text-ink-800">{String(v)}</dd>
+                      <dd className="break-words text-ink-800">
+                        {String(v)}
+                        <OwnCurrency field={k} text={v} />
+                      </dd>
                     </div>
                   ))}
               </dl>

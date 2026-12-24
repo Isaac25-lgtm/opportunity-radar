@@ -5,6 +5,7 @@
  * (including cases where relevance and eligibility disagree), explanations, and the CV built from
  * their profile.
  */
+import { rememberRates } from '../../worker/lib/rates';
 import { appendFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FIXTURE_OPPORTUNITIES, PERSONAS, type Persona } from '../fixtures/personas';
@@ -27,6 +28,8 @@ async function subscribe(c: Client, plan: Persona['plan']) {
 }
 
 beforeAll(async () => {
+  // Some fixture tenders state their minimum turnover in shillings.
+  rememberRates({ USD: 1, UGX: 3700 });
   env = await createEnv();
   const admin = await signup(env, 'admin@example.test', 'Admin');
   for (const f of FIXTURE_OPPORTUNITIES) {

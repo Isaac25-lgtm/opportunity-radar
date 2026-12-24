@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `29615b9f-db45-485e-8842-d19dcb6e7bad` at 100%                                                            |
-| Rollback version    | `007b1cf2-0646-4e70-9fba-56291e7bb009`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
-| Migrations          | `0001` to `0010` applied to production, all additive                                                      |
-| Tests               | 497 passing (Vitest). They need no local server: `npx vitest run`                                         |
+| Live Worker version | `b410924a-1211-4942-bd90-7d6ac4225f24` at 100%                                                            |
+| Rollback version    | `29615b9f-db45-485e-8842-d19dcb6e7bad`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
+| Migrations          | `0001` to `0011` applied to production, all additive                                                      |
+| Tests               | 515 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
 
 ## 2. What the owner asked for in December
@@ -27,9 +27,11 @@ useful for the reasons behind the design, but where the two differ, the first pa
 5. "look at the dashboard - give it the look of a proper homepage".
 6. "make sure there are pop up notifications".
 7. "make sure it is ADA compliant since I am going to market it abroad".
+8. Amounts mostly in dollars, but in the local currency of the country a visit comes from or that people select (section 4d). The
+   owner wrote "local language"; it was read as currency, because it answered a question about currencies. Translating the site is not done.
 
 Left out on purpose, because they need the owner: online payments and trials (merchant account), email (provider), a
-Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, multi-currency company finances, a CI workflow.
+Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, a CI workflow.
 
 ## 3. What changed
 
@@ -99,11 +101,28 @@ dropped read is retried once (saves never are); page titles; plainer wording.
 Target WCAG 2.2 AA, the standard behind the ADA. The rules for new code, the checker (`node scripts/a11y.mjs <address>`) and what is still open are in
 [ACCESSIBILITY.md](ACCESSIBILITY.md). Run the checker on the preview before each release. Never write "certified" on the site.
 
+## 4d. Amounts in the person's own currency
+
+- **Which currency:** the person's choice, then the country in their profile (career, academic, business), then the country of the
+  visit (`request.cf.country`, never stored), then US dollars. Decided in `GET /api/public/money` (`worker/index.ts`).
+- **Choice:** "Show amounts in" in the footer, under the prices and in Settings. Saved in `users.currency` (NULL = automatic) or, for
+  visitors, `localStorage` (`or-currency`).
+- **Rates:** `worker/lib/rates.ts`, step `rates` of the 15-minute schedule, at most once in 20 hours. Free public-domain feed
+  (fawazahmed0/currency-api) with a mirror, checked before it is stored in `exchange_rates`. Rates older than 14 days are not used:
+  the site goes back to dollars.
+- **Payment is always in US dollars.** The local amount is an estimate and every price says what is charged.
+- **Companies:** turnover bands are in US dollars and also shown in the local currency; contract sizes have their own currency
+  (`contract_currency`). Notices keep amount and currency (`min_turnover_amount`, `min_turnover_currency`). A bare "$" is never
+  guessed. A converted minimum excludes a firm only when it is clearly above its band (15% margin); without a rate the person is
+  asked to confirm.
+- **Code:** `shared/currency.ts`, `src/lib/money.tsx`, `src/components/CurrencyPicker.tsx`. **Tests:** `tests/unit/currency.test.ts`,
+  `tests/integration/currency.test.ts`.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 497 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 515 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |
@@ -122,7 +141,7 @@ Google sign-in keys · GitHub default branch · add more scholarships in the adm
 For the next engineer:
 
 1. More sources, **worldwide** (the owner's decision on 24 December 2026: no region first). Check each portal's access rules and terms before adding it.
-2. Company turnover and contract size are still in Uganda shillings.
+2. Languages: the site is in English only. Translation needs all wording moved out of the pages first, and people who check it.
 3. The Python AI service in `ai-service/` is tested but not hosted, and nothing depends on it.
 4. `.github` has no CI workflow; `npx vitest run` is the check to automate.
 

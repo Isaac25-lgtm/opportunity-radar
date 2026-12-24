@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { isProduction } from '../env';
+import { isCurrency } from '../../shared/currency';
 import { passwordSchema, signinSchema, signupSchema } from '../../shared/schemas';
 import { createSession, destroySession, isBootstrapAdmin, requireUser } from '../lib/auth';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../lib/crypto';
@@ -105,6 +106,8 @@ authRoutes.patch('/me', async (c) => {
     z.object({
       name: z.string().trim().min(2).max(120).optional(),
       timezone: z.string().max(60).optional(),
+      /** Currency for amounts; null goes back to automatic. */
+      currency: z.string().refine(isCurrency, 'Choose a currency from the list.').nullable().optional(),
       onboarded: z.boolean().optional(),
     }),
   );
@@ -116,9 +119,18 @@ authRoutes.patch('/me', async (c) => {
     }
   }
   await c.env.DB.prepare(
-    'UPDATE users SET name = COALESCE(?, name), timezone = COALESCE(?, timezone), onboarded_at = CASE WHEN ? = 1 AND onboarded_at IS NULL THEN ? ELSE onboarded_at END, updated_at = ? WHERE id = ?',
+    'UPDATE users SET name = COALESCE(?, name), timezone = COALESCE(?, timezone), onboarded_at = CASE WHEN ? = 1 AND onboarded_at IS NULL THEN ? ELSE onboarded_at END, currency = CASE WHEN ? = 1 THEN ? ELSE currency END, updated_at = ? WHERE id = ?',
   )
-    .bind(input.name ?? null, input.timezone ?? null, input.onboarded ? 1 : 0, nowIso(), nowIso(), u.id)
+    .bind(
+      input.name ?? null,
+      input.timezone ?? null,
+      input.onboarded ? 1 : 0,
+      nowIso(),
+      input.currency === undefined ? 0 : 1,
+      input.currency ?? null,
+      nowIso(),
+      u.id,
+    )
     .run();
   return c.json({ ok: true });
 });

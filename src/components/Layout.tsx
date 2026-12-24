@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
+import { CurrencyPicker } from './CurrencyPicker';
 import { Popups } from './Popups';
 import { ButtonLink, Spinner, cx } from './ui';
 
@@ -230,6 +231,7 @@ export function PublicFooter() {
             One profile for jobs, scholarships, grants and tenders, matched honestly from official and
             verified sources around the world.
           </p>
+          <CurrencyPicker className="mt-6 max-w-xs" />
         </div>
         {cols.map(([title, links]) => (
           <div key={title}>

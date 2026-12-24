@@ -82,6 +82,14 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
         'Choose a plan on the Billing page. Payments are processed by our payment provider; your plan activates only after the provider confirms the payment to our server.',
       ],
       [
+        'Why are prices shown in my currency?',
+        'To make them easy to judge. Plans are priced and paid in US dollars; next to that we show about how much it is in the currency of the country in your profile, or of the country you are visiting from. The exchange rate is updated daily, so your bank may charge slightly more or less.',
+      ],
+      [
+        'How do I change the currency?',
+        'Use “Show amounts in” at the bottom of any public page, or in Settings when you are signed in. Choose “Automatic” to go back to the currency of your country.',
+      ],
+      [
         'Does my plan renew automatically?',
         'No. Each payment covers one month. You can pay again at any time; time is added to your current period.',
       ],

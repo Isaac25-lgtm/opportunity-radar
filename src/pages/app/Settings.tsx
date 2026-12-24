@@ -15,6 +15,7 @@ import {
 } from '../../components/ui';
 import { DevicePopupsToggle } from '../../components/Popups';
 import { api, ApiError } from '../../lib/api';
+import { CurrencyPicker } from '../../components/CurrencyPicker';
 import { useAuth } from '../../lib/auth';
 
 /** Every timezone the browser knows (falls back to a short list on older browsers). */
@@ -93,6 +94,7 @@ export default function Settings() {
             options={TZS.map((t) => ({ value: t, label: t.replaceAll('_', ' ') }))}
             hint="Used for deadlines and quiet hours."
           />
+          <CurrencyPicker hint="Automatic follows the country in your profile, then where you are visiting from. Saved as soon as you choose." />
         </div>
         <Button
           loading={busy === 'acct'}

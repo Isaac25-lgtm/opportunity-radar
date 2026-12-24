@@ -50,7 +50,7 @@ export async function loadUserFromToken(
 ): Promise<{ user: AppUser; sessionId: string } | null> {
   const id = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.id AS sid, s.expires_at, s.last_seen_at, u.id, u.email, u.name, u.role, u.status, u.timezone, u.onboarded_at, u.created_at
+    `SELECT s.id AS sid, s.expires_at, s.last_seen_at, u.id, u.email, u.name, u.role, u.status, u.timezone, u.currency, u.onboarded_at, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`,
   )
     .bind(id)

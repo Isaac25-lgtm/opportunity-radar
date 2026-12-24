@@ -1,4 +1,6 @@
 import { TURNOVER_BANDS, type BusinessProfile } from '../../../shared/schemas';
+import { aboutIn, convert, formatAmount, parseStated, type Rates } from '../../../shared/currency';
+import { knownRates } from '../../lib/rates';
 import { placeRelation } from '../../../shared/countries';
 import {
   Evidence,
@@ -15,8 +17,6 @@ import {
   type Weights,
   OFF_TOPIC_CAP,
 } from './common';
-
-const fmtUgx = (n: number) => `UGX ${n.toLocaleString('en-US')}`;
 
 function holds(list: string[], required: string): boolean {
   const n = norm(required);
@@ -36,6 +36,7 @@ export function matchBusiness(
   o: MatchOpportunity,
   w: Weights,
   now = new Date(),
+  rates: Rates | null = knownRates(),
 ): MatchResult {
   const ev = new Evidence();
   const r = o.requirements;
@@ -82,22 +83,25 @@ export function matchBusiness(
   checkExcluded(ev, r.excluded_countries, p.registration_country, 'country of registration');
 
   // Turnover
-  if (r.min_turnover_ugx) {
-    ev.req(`Minimum annual turnover: ${fmtUgx(r.min_turnover_ugx)}`);
+  if (r.min_turnover_amount) {
+    const cur = r.min_turnover_currency || 'USD';
+    const usd = convert(r.min_turnover_amount, cur, 'USD', rates);
+    const about = aboutIn(r.min_turnover_amount, cur, 'USD', rates);
+    const min = `${formatAmount(r.min_turnover_amount, cur)}${about ? ` (${about})` : ''}`;
+    ev.req(`Minimum annual turnover: ${min}`);
     if (!p.turnover_band)
-      ev.miss(
-        `Confirm annual turnover of at least ${fmtUgx(r.min_turnover_ugx)} (not disclosed in your profile).`,
-      );
+      ev.miss(`Confirm annual turnover of at least ${min} (not disclosed in your profile).`);
     else {
       const band = TURNOVER_BANDS[p.turnover_band];
       ev.fact(`Turnover band: ${band.label}`);
-      if (band.max <= r.min_turnover_ugx)
-        ev.disqualify(
-          `Requires turnover of ${fmtUgx(r.min_turnover_ugx)}; your stated band is ${band.label}.`,
-        );
-      else if (band.min < r.min_turnover_ugx)
+      // Exchange rates move, so a converted minimum rules a firm out only when it is clearly above the band.
+      const slack = cur === 'USD' ? 1 : 0.85;
+      if (usd === null) ev.miss(`Confirm your annual turnover meets the minimum of ${min}.`);
+      else if (band.max <= usd * slack)
+        ev.disqualify(`Requires turnover of ${min}; your stated band is ${band.label}.`);
+      else if (band.min * slack < usd)
         ev.miss(
-          `Your turnover band (${band.label}) spans the ${fmtUgx(r.min_turnover_ugx)} minimum — confirm with audited accounts.`,
+          `Your turnover band (${band.label}) is close to the ${min} minimum — confirm with audited accounts.`,
         );
       else ev.reason('Turnover', `Your stated band (${band.label}) is above the minimum.`);
     }
@@ -225,13 +229,22 @@ export function matchBusiness(
     if (hits.length) ev.reason('Sector', `Sector match: ${hits.join(', ')}.`);
   } else ev.component('sector', w.sector, null);
 
-  const budget = typeof o.meta?.budget_ugx === 'number' ? (o.meta.budget_ugx as number) : null;
-  if (budget && (p.preferred_contract_min_ugx || p.preferred_contract_max_ugx)) {
-    const min = p.preferred_contract_min_ugx ?? 0;
-    const max = p.preferred_contract_max_ugx ?? Number.MAX_SAFE_INTEGER;
+  // Published value, in the currency the firm gave its own range in.
+  const value = parseStated(o.meta?.value);
+  const own = p.contract_currency || 'USD';
+  const budget = value && convert(value.amount, value.currency, own, rates);
+  if (value && budget && (p.preferred_contract_min || p.preferred_contract_max)) {
+    const min = p.preferred_contract_min ?? 0;
+    const max = p.preferred_contract_max ?? Number.MAX_SAFE_INTEGER;
     const fits = budget >= min && budget <= max;
     ev.component('capacity', w.capacity, fits ? 1 : 0.3);
-    if (fits) ev.reason('Contract size', `Published value ${fmtUgx(budget)} is within your preferred range.`);
+    if (fits) {
+      const about = aboutIn(value.amount, value.currency, own, rates);
+      ev.reason(
+        'Contract size',
+        `Published value ${formatAmount(value.amount, value.currency)}${about ? ` (${about})` : ''} is within your preferred range.`,
+      );
+    }
   } else ev.component('capacity', w.capacity, null);
 
   if (p.past_contracts.length) {

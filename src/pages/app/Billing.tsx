@@ -4,11 +4,18 @@ import { formatLimit } from '../../../shared/entitlements';
 import { Alert, Button, ErrorAlert, PageHeader, Progress, Spinner, cx, useLoad } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
-import { formatMoney } from '../../../shared/money';
+import { formatMoney, toMajor } from '../../../shared/money';
+import { useMoney } from '../../lib/money';
 import { PROFILE_TYPES } from '../../../shared/constants';
 import { SEGMENT_LABELS, allowsProfileType } from '../../../shared/entitlements';
 
 export default function Billing() {
+  const { about, currency } = useMoney();
+  /** What is charged, then roughly how much that is in the person's own currency. */
+  const price = (minor: number, cur: string) => {
+    const own = about(toMajor(minor, cur), cur);
+    return `${formatMoney(minor, cur)}${own ? ` (${own})` : ''}`;
+  };
   const billing = useLoad(() => api.get('/billing'), []);
   const plans = useLoad(() => api.get('/billing/plans'), []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -98,7 +105,7 @@ export default function Billing() {
               >
                 <div>
                   <p className="font-semibold">{p.name}</p>
-                  <p className="text-sm text-ink-500">{formatMoney(p.price_minor, p.currency)} / month</p>
+                  <p className="text-sm text-ink-500">{price(p.price_minor, p.currency)} / month</p>
                   <p className="mt-1 text-[13px] text-ink-500">
                     {PROFILE_TYPES.filter((t) => allowsProfileType(p.entitlements, t))
                       .map((t) => SEGMENT_LABELS[t])
@@ -117,7 +124,8 @@ export default function Billing() {
             ))}
           <p className="text-xs text-ink-500">
             Your plan activates only after the payment provider confirms payment to our server. Plans do not
-            renew automatically.
+            renew automatically. You pay in US dollars
+            {currency !== 'USD' && `; amounts in ${currency} are approximate`}.
           </p>
         </section>
       </div>

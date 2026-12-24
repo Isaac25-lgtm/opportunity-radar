@@ -137,7 +137,7 @@ describe('negation', () => {
   });
   it('keeps turnover in the currency the notice uses', () => {
     const r = extractRequirements('Bidders need an average annual turnover of USD 500,000.');
-    expect(r.min_turnover_ugx).toBeUndefined();
-    expect(r.min_turnover_text).toBe('USD 500,000');
+    expect(r.min_turnover_amount).toBe(500_000);
+    expect(r.min_turnover_currency).toBe('USD');
   });
 });

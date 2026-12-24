@@ -1,9 +1,14 @@
 import { Check, Minus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { PROFILE_TYPES } from '../../shared/constants';
 import { SEGMENT_LABELS, allowsProfileType, formatLimit, type Entitlements } from '../../shared/entitlements';
-import { formatMoney } from '../../shared/money';
+import { convert, currencyName, formatAmount, roughly } from '../../shared/currency';
+import { formatMoney, toMajor } from '../../shared/money';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { fmtDate } from '../lib/format';
+import { useMoney } from '../lib/money';
+import { CurrencyPicker } from './CurrencyPicker';
 import { ButtonLink, cx, useLoad } from './ui';
 
 export type Plan = {
@@ -21,6 +26,51 @@ export const usePlans = () => useLoad(() => api.get<PlansResponse>('/billing/pla
 
 /** The plan most people choose; highlighted on the cards. */
 const FEATURED = 'pro';
+
+/**
+ * What people pay: the person's own currency first, so the price is easy to judge, then the exact amount charged.
+ */
+function Price({ plan: p }: { plan: Plan }) {
+  const { currency, rates } = useMoney();
+  const own = convert(toMajor(p.price_minor, p.currency), p.currency, currency, rates);
+  const local = currency !== p.currency && p.price_minor > 0 && own !== null;
+  const charged = formatMoney(p.price_minor, p.currency);
+  return (
+    <div className="mt-5">
+      <p className="whitespace-nowrap font-display text-[30px] font-semibold leading-tight tracking-display">
+        {local ? formatAmount(roughly(own), currency) : charged}
+      </p>
+      <p className="mt-0.5 text-sm text-ink-500">{local ? 'a month, approximately' : 'a month'}</p>
+      <p className="text-sm text-ink-500">
+        {!p.price_minor
+          ? 'Nothing to pay'
+          : local
+            ? `You pay ${charged} in US dollars`
+            : 'Paid in US dollars'}
+      </p>
+    </div>
+  );
+}
+
+/** Under the cards: how prices work, and the choice of currency. */
+export function PriceNote({ children }: { children?: ReactNode }) {
+  const { currency, as_of } = useMoney();
+  return (
+    <div className="mx-auto mt-8 flex max-w-3xl flex-col items-center gap-5 text-center">
+      <p className="text-[14.5px] text-ink-500">
+        Plans are paid in US dollars, one month at a time, and do not renew automatically.{' '}
+        {currency !== 'USD' && as_of && (
+          <>
+            Amounts in {currencyName(currency)} are approximate, using the exchange rate of {fmtDate(as_of)}
+            .{' '}
+          </>
+        )}
+        {children}
+      </p>
+      <CurrencyPicker className="w-full max-w-xs text-left" />
+    </div>
+  );
+}
 
 /** One card per plan: price, the segments it matches, the main limits and a call to action. */
 export function PlanCards({ plans }: { plans: Plan[] }) {
@@ -42,12 +92,7 @@ export function PlanCards({ plans }: { plans: Plan[] }) {
             )}
             <h3 className="text-xl font-semibold">{p.name}</h3>
             <p className="mt-1 min-h-[40px] text-sm text-ink-500">{p.description}</p>
-            <p className="mt-5 flex flex-wrap items-baseline gap-x-1.5">
-              <span className="whitespace-nowrap font-display text-[30px] font-semibold tracking-display">
-                {formatMoney(p.price_minor, p.currency)}
-              </span>
-              <span className="whitespace-nowrap text-sm text-ink-500">/ month</span>
-            </p>
+            <Price plan={p} />
             <ul className="mt-5 space-y-2 border-b border-line pb-4 text-sm">
               {PROFILE_TYPES.map((t) => {
                 const on = allowsProfileType(e, t);

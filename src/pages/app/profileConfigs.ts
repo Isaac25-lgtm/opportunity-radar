@@ -1,3 +1,11 @@
+import {
+  CURRENCIES,
+  convert,
+  currencyName,
+  formatAmount,
+  roughly,
+  type Rates,
+} from '../../../shared/currency';
 import { EDUCATION_LABELS, EDUCATION_LEVELS, type ProfileType } from '../../../shared/constants';
 import { TURNOVER_BANDS } from '../../../shared/schemas';
 import {
@@ -628,7 +636,7 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
       fields: [
         {
           key: 'turnover_band',
-          label: 'Annual turnover band',
+          label: 'Annual turnover',
           type: 'select',
           options: Object.entries(TURNOVER_BANDS).map(([value, b]) => ({ value, label: b.label })),
         },
@@ -691,8 +699,16 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
     {
       title: 'Preferences',
       fields: [
-        { key: 'preferred_contract_min_ugx', label: 'Minimum contract size (UGX)', type: 'number', min: 0 },
-        { key: 'preferred_contract_max_ugx', label: 'Maximum contract size (UGX)', type: 'number', min: 0 },
+        {
+          key: 'contract_currency',
+          label: 'Currency for contract sizes',
+          type: 'select',
+          options: CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` })),
+          hint: 'Set from your country. Tenders published in other currencies are converted for you.',
+          wide: true,
+        },
+        { key: 'preferred_contract_min', label: 'Smallest contract you want', type: 'number', min: 0 },
+        { key: 'preferred_contract_max', label: 'Largest contract you can take on', type: 'number', min: 0 },
         {
           key: 'preferred_buyers',
           label: 'Preferred buyers',
@@ -706,3 +722,34 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
     },
   ],
 };
+
+/** The same sections, with turnover bands also shown in the person's own currency. */
+export function profileSections(type: ProfileType, currency: string, rates: Rates): SectionDef[] {
+  const own = (usd: number) => {
+    const n = convert(usd, 'USD', currency, rates);
+    return n === null ? null : formatAmount(roughly(n), currency);
+  };
+  if (type !== 'business' || currency === 'USD' || own(1) === null) return PROFILE_SECTIONS[type];
+  return PROFILE_SECTIONS[type].map((s) => ({
+    ...s,
+    fields: s.fields.map((f) =>
+      f.key === 'turnover_band' && f.type === 'select'
+        ? {
+            ...f,
+            wide: true,
+            hint: `Amounts in ${currency} are approximate.`,
+            options: Object.entries(TURNOVER_BANDS).map(([value, b]) => ({
+              value,
+              label: `${b.label} (${
+                b.min === 0
+                  ? `under ${own(b.max)}`
+                  : b.max === Number.MAX_SAFE_INTEGER
+                    ? `over ${own(b.min)}`
+                    : `${own(b.min)} – ${own(b.max)}`
+              })`,
+            })),
+          }
+        : f,
+    ),
+  }));
+}

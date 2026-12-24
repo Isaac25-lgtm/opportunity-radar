@@ -12,6 +12,7 @@ const PRIVACY: Array<[string, string[]]> = [
     [
       'Account data: your name, email address, password (stored only as a salted hash) and timezone.',
       'Profile data you choose to enter: work history, education, skills, preferences, academic records, and business details such as registration status, services and turnover band.',
+      'The country you are visiting from, worked out from your internet connection, is used to show amounts in your currency. We do not save it. If you choose a currency yourself, we save that choice.',
       'Documents you upload (CVs, company profiles, transcripts, certificates). These are stored privately and are only downloadable by you.',
       'Usage records: saved and dismissed opportunities, tracked applications, notifications, plan and payment status. We do not store card or mobile-money details — those are handled by our payment provider.',
     ],
