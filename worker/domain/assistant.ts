@@ -60,6 +60,7 @@ const PAGES: Array<[string, string]> = [
   ['/app/opportunities', 'Matched opportunities for your profiles'],
   ['/app/saved', 'Saved opportunities'],
   ['/app/tracker', 'Application and bid tracker with deadlines'],
+  ['/app/check', 'Check a notice you found elsewhere against your profile'],
   ['/app/cvs', 'Your CVs: create, edit, tailor, export'],
   ['/app/cvs/import', 'Import an existing PDF or Word CV'],
   ['/app/documents', 'Private document storage (certificates, transcripts, company profile)'],
@@ -143,13 +144,19 @@ ${Object.values(CATEGORY_LABELS).join(', ')}.
 ${Object.values(ELIGIBILITY_LABELS)
   .map((v) => `- "${v}"`)
   .join('\n')}
-"You qualify" means the profile meets every stated requirement; "You may qualify" means something must be confirmed, such as nationality or a certificate; "Not eligible" still shows the listing with the reason; "We need more details" means the profile is missing information.
+"You qualify" is only shown when the team has checked the requirements and the profile meets them all; "You may qualify" (the usual label) means nothing found rules the person out, but something must be confirmed, because most notices are read automatically; "Not eligible" still shows the listing with the reason; "We need more details" means the profile is missing information.
 
 ## Fit score
 0 to 100. 70 and above: a strong fit, worth applying. 40 to 69: a partial fit, read and decide. Below 40: probably not a fit. Blank: not enough profile information to score fairly. For careers, skills matter most; for scholarships, field of study; for companies, the services the buyer needs.
 
+## Check a notice (private)
+At [Check a notice](/app/check) people paste a notice they found anywhere, or choose a PDF or Word file (read on their own device). They see whether they can apply, what is unclear, the closing time and the fit, and can track it or add the deadline to a calendar. Nothing is saved. Free accounts get a basic reading; paid plans include AI readings that show the exact passage behind each fact.
+
+## Personal rules
+People can leave out places and employers, say where they may already work, ask for full funding only, and say which qualification they are still finishing. Listings that break these rules are never recommended or alerted, but can still be browsed.
+
 ## Where listings come from (label on each listing)
-${labels(DISPLAY_STATE_LABELS)}. Sources include official sources such as the World Bank and Grants.gov, remote-job feeds, and listings checked by the team. Automated sources are checked every six hours; expired listings are hidden.
+${labels(DISPLAY_STATE_LABELS)}. Sources include the World Bank, Grants.gov, South African and UK government tenders, employers' own career sites, remote-job feeds, and listings checked by the team. Automated sources are checked every six hours; expired listings are hidden.
 
 ## CV builder
 Live A4 preview, three templates (${Object.values(CV_TEMPLATE_LABELS)
@@ -160,7 +167,7 @@ Live A4 preview, three templates (${Object.values(CV_TEMPLATE_LABELS)
 
 ## Other features
 - Saved: a simple bookmark list of listings ([Saved](/app/saved)). Dismissed listings are hidden from your feed.
-- Tracker: follow each application or bid with its status (interested, preparing, applied, shortlisted, awarded and so on) and its deadline; deadline reminders are sent before it closes ([Tracker](/app/tracker)).
+- Tracker: follow each application or bid with its status (interested, preparing, applied, shortlisted, awarded and so on) and its deadline; reminders come three days before the deadline and again in the last 24 hours, in the app ([Tracker](/app/tracker)).
 - Alerts: when new listings arrive, you are alerted about those you qualify or may qualify for and that score at or above your chosen minimum, at the frequency you choose (weekly on Free; daily or instant on paid plans). Alerts appear in the app under [Notifications](/app/notifications), where you also set frequency and minimum score. Email alerts are not available yet (alerts are in the app only), so never suggest switching email alerts on. No alert usually means nothing new matched, the score was below your minimum, or that kind of opportunity is not in your plan.
 - Documents: private storage for certificates, transcripts, company profiles and other supporting documents. Only the account owner can see them; they are never shared.
 - Profiles outside your plan are locked: you can see them, but you need to upgrade to fill them in and get matches.
@@ -189,6 +196,32 @@ ${help}
 - ${ctx.signedIn ? `Signed in, on the ${ctx.planName ?? 'Free'} plan.` : 'Not signed in (a visitor).'}`;
 }
 
+const SMALL = new Set(['the', 'and', 'for', 'how', 'can', 'you', 'what', 'does', 'with', 'are', 'this', 'that', 'have', 'from', 'your', 'about', 'which', 'when', 'where', 'will', 'mean']); // prettier-ignore
+const terms = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !SMALL.has(w))
+      .map((w) => w.replace(/(ies|es|s|ing|ed)$/, '')),
+  );
+
+/** Answers from the help centre, word for word, used when the month's AI budget is spent. */
+export function helpAnswer(question: string): string {
+  const q = terms(question);
+  const ranked = HELP_SECTIONS.flatMap(([, items]) => items)
+    .map(([title, answer]) => {
+      const t = terms(title);
+      const a = terms(answer);
+      const score = [...q].reduce((n, w) => n + (t.has(w) ? 2 : 0) + (a.has(w) ? 1 : 0), 0);
+      return { title, answer, score };
+    })
+    .sort((x, y) => y.score - x.score);
+  if (!ranked[0] || ranked[0].score < 2)
+    return 'I can only give short answers right now. You will find most things in the [Help centre](/help), plans on [Pricing](/pricing), and the team on [Contact](/contact).';
+  return `**${ranked[0].title}**\n\n${ranked[0].answer}\n\nMore in the [Help centre](/help), or ask the team on [Contact](/contact).`;
+}
+
 export class AssistantUpstreamError extends Error {
   constructor(public status: number) {
     super(`DeepSeek returned ${status}`);
@@ -210,6 +243,7 @@ export async function callDeepSeek(
       model: env.ASSISTANT_MODEL || DEFAULT_ASSISTANT_MODEL,
       messages: [{ role: 'system', content: system }, ...messages.slice(-ASSISTANT_LIMITS.historyTurns)],
       stream: true,
+      stream_options: { include_usage: true },
       max_tokens: ASSISTANT_LIMITS.replyTokens,
       temperature: 0.3,
       // A help desk needs quick answers, not long reasoning.
@@ -225,7 +259,9 @@ export async function callDeepSeek(
  * Turns DeepSeek's server-sent events into plain text: only `choices[0].delta.content` is passed on.
  * Malformed or empty events are skipped; `data: [DONE]` ends the stream.
  */
-export function sseToText(): TransformStream<Uint8Array, Uint8Array> {
+export function sseToText(
+  onUsage?: (input: number, output: number) => void,
+): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';
@@ -239,7 +275,10 @@ export function sseToText(): TransformStream<Uint8Array, Uint8Array> {
       return;
     }
     try {
-      const text = JSON.parse(data)?.choices?.[0]?.delta?.content;
+      const event = JSON.parse(data);
+      if (event?.usage)
+        onUsage?.(Number(event.usage.prompt_tokens) || 0, Number(event.usage.completion_tokens) || 0);
+      const text = event?.choices?.[0]?.delta?.content;
       if (typeof text === 'string' && text) controller.enqueue(encoder.encode(text));
     } catch {
       /* skip a malformed event */

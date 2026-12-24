@@ -3,6 +3,7 @@ import type { AppEnv } from '../env';
 import { notificationPrefsSchema } from '../../shared/schemas';
 import { requireUser } from '../lib/auth';
 import { badRequest, body } from '../lib/http';
+import { emailProvider } from '../lib/providers';
 import { userPlan, VISIBLE_NOTIFICATION } from '../lib/store';
 import { nowIso, parseJson } from '../lib/util';
 
@@ -60,7 +61,11 @@ notificationRoutes.get('/prefs', async (c) => {
         quiet_start: null,
         quiet_end: null,
       };
-  return c.json({ prefs, allowed_frequencies: plan.entitlements.alert_frequencies });
+  return c.json({
+    prefs,
+    allowed_frequencies: plan.entitlements.alert_frequencies,
+    email_available: emailProvider(c.env).configured,
+  });
 });
 notificationRoutes.put('/prefs', async (c) => {
   const u = requireUser(c);

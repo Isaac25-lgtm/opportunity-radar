@@ -239,6 +239,10 @@ export async function finalizeRunIfDone(env: Env, runId: string, now = new Date(
 }
 
 /* ======================= Upsert / dedupe ======================= */
+/** New listings stored per source and run; the rest follow on the next runs, so one large source cannot
+ * exhaust a run's database budget. */
+const MAX_NEW_PER_RUN = 150;
+
 type UpsertStats = { seen: number; created: number; updated: number; invalid: number; changedIds: string[] };
 
 export async function upsertItems(
@@ -257,6 +261,37 @@ export async function upsertItems(
     .bind(source.id)
     .all<{ external_id: string; opportunity_id: string; content_hash: string }>();
   for (const r of recs.results) existing.set(r.external_id, r);
+
+  // Known identities for everything new, looked up once instead of once per listing.
+  const fresh = items.filter((i) => !validItem(i) && !existing.has(i.external_id));
+  const keys = new Map<string, string>();
+  for (const i of fresh) keys.set(i.external_id, await canonicalKey(i));
+  const byKey = new Map(
+    (
+      await env.DB.prepare(
+        'SELECT canonical_key, id FROM opportunities WHERE canonical_key IN (SELECT value FROM json_each(?))',
+      )
+        .bind(JSON.stringify([...keys.values()]))
+        .all<{ canonical_key: string; id: string }>()
+    ).results.map((r) => [r.canonical_key, r.id]),
+  );
+  // Same organisation and title from a different source. Within one source, separate ids are separate posts.
+  const twins = new Map<string, any[]>();
+  for (const r of (
+    await env.DB.prepare(
+      `SELECT o.id, lower(o.organization) || '|' || lower(o.title) AS k, o.country, o.location, o.deadline_at, o.reference_no FROM opportunities o
+       WHERE lower(o.organization) || '|' || lower(o.title) IN (SELECT value FROM json_each(?1))
+         AND NOT EXISTS (SELECT 1 FROM source_records sr WHERE sr.opportunity_id = o.id AND sr.source_id = ?2)`,
+    )
+      .bind(
+        JSON.stringify([
+          ...new Set(fresh.map((i) => `${i.organization.toLowerCase()}|${i.title.toLowerCase()}`)),
+        ]),
+        source.id,
+      )
+      .all<any>()
+  ).results)
+    twins.set(r.k, [...(twins.get(r.k) ?? []), r]);
 
   const unchanged: string[] = [];
   const unchangedOpp: string[] = [];
@@ -295,13 +330,8 @@ export async function upsertItems(
       continue;
     }
     // New source record: find an existing canonical opportunity (cross-source dedupe) or create one.
-    const key = await canonicalKey(item);
-    let oppId = (
-      await env.DB.prepare('SELECT id FROM opportunities WHERE canonical_key = ?')
-        .bind(key)
-        .first<{ id: string }>()
-    )?.id;
-    if (!oppId) oppId = await findDuplicate(env, item);
+    const key = keys.get(item.external_id)!;
+    let oppId = byKey.get(key) ?? findTwin(twins, item);
     if (oppId) {
       await env.DB.prepare(
         `INSERT INTO source_records (id, source_id, external_id, opportunity_id, url, content_hash, first_seen_at, last_seen_at, last_run_id)
@@ -312,7 +342,12 @@ export async function upsertItems(
       if (await applyUpdate(env, oppId, item, hash, now, { mergeOnly: true })) stats.updated++;
       continue;
     }
+    if (stats.created >= MAX_NEW_PER_RUN) {
+      stats.seen--;
+      continue;
+    }
     oppId = newId('opp');
+    byKey.set(key, oppId);
     const req = requirementsSchema.parse(item.requirements ?? {});
     await env.DB.batch([
       env.DB.prepare(
@@ -391,23 +426,14 @@ export async function upsertItems(
   return stats;
 }
 
-/** Same organisation + same title + same country + same deadline day, and no conflicting reference number. */
-async function findDuplicate(env: Env, item: NormalizedItem): Promise<string | undefined> {
-  const rows = (
-    await env.DB.prepare(
-      `SELECT id, title, organization, country, deadline_at, reference_no FROM opportunities
-       WHERE lower(organization) = lower(?) AND lower(title) = lower(?) LIMIT 5`,
-    )
-      .bind(item.organization, item.title)
-      .all<any>()
-  ).results;
-  for (const r of rows) {
-    if (norm(r.country) !== norm(item.country)) continue;
-    if ((r.deadline_at ?? '').slice(0, 10) !== (item.deadline_at ?? '').slice(0, 10)) continue;
-    if (r.reference_no && item.reference_no && norm(r.reference_no) !== norm(item.reference_no)) continue;
-    return r.id as string;
-  }
-  return undefined;
+/** Same organisation, title, country and deadline day from another source, with no conflicting reference. */
+function findTwin(twins: Map<string, any[]>, item: NormalizedItem): string | undefined {
+  return (twins.get(`${item.organization.toLowerCase()}|${item.title.toLowerCase()}`) ?? []).find(
+    (r) =>
+      norm(r.country) === norm(item.country) &&
+      (r.deadline_at ?? '').slice(0, 10) === (item.deadline_at ?? '').slice(0, 10) &&
+      !(r.reference_no && item.reference_no && norm(r.reference_no) !== norm(item.reference_no)),
+  )?.id;
 }
 
 async function applyUpdate(
@@ -423,6 +449,8 @@ async function applyUpdate(
   const ts = nowIso(now);
   const events: Array<[string, Record<string, unknown>]> = [];
   const set: Record<string, unknown> = { last_seen_at: ts, last_checked_at: ts };
+  /** Something changed that could make this right for people who were not told before. */
+  let news = false;
 
   // Verification/URLs: only ever upgrade trust; never replace an official URL with an aggregator URL.
   const curRank = VERIFICATION_RANK[cur.verification] ?? 0;
@@ -446,6 +474,7 @@ async function applyUpdate(
       ) {
         set.status = 'open';
         events.push(['status_changed', { from: cur.status, to: 'open', reason: 'deadline extended' }]);
+        news = true;
       }
     }
     if (newRank >= curRank && item.application_url && item.application_url !== cur.application_url) {
@@ -466,13 +495,39 @@ async function applyUpdate(
       if (cur.title !== item.title || cur.content_hash)
         events.push(['amended', { title_changed: cur.title !== item.title }]);
     }
-    set.meta = JSON.stringify({ ...parseJson(cur.meta, {}), ...item.meta });
-    if (cur.requirements_source !== 'admin') {
-      set.requirements = JSON.stringify(requirementsSchema.parse(item.requirements ?? {}));
+    const oldMeta = parseJson<Record<string, unknown>>(cur.meta, {});
+    if (oldMeta.opp_status === 'forecasted' && item.meta.opp_status !== 'forecasted') news = true;
+    set.meta = JSON.stringify({ ...oldMeta, ...item.meta });
+    // Where the work is, and who may do it, can change without the text changing. Hand-checked listings are
+    // never overwritten; the change is recorded so an administrator can review it.
+    const next = JSON.stringify(requirementsSchema.parse(item.requirements ?? {}));
+    const rulesChanged = next !== JSON.stringify(requirementsSchema.parse(parseJson(cur.requirements, {})));
+    const moved =
+      (item.location ?? null) !== (cur.location ?? null) ||
+      item.remote !== cur.remote ||
+      (item.country ?? null) !== (cur.country ?? null);
+    if (cur.requirements_source === 'admin') {
+      if (moved || item.description !== cur.description)
+        events.push(['amended', { needs_review: true, moved, rules_changed: rulesChanged }]);
+    } else {
+      set.requirements = next;
       set.requirements_source = item.requirements_source;
+      if (newRank >= curRank) {
+        set.country = item.country;
+        set.countries = JSON.stringify(item.countries);
+        set.location = item.location;
+        set.remote = item.remote;
+      }
+      // Rules read from unchanged text only differ because our reader improved: not news.
+      const textChanged = item.title !== cur.title || item.description !== cur.description;
+      if (moved || (rulesChanged && textChanged)) {
+        news = true;
+        events.push(['amended', { moved, rules_changed: rulesChanged }]);
+      }
     }
     set.content_hash = hash;
   }
+  if (news) set.alert_at = ts;
   const keys = Object.keys(set);
   const stmts = [
     env.DB.prepare(
@@ -490,8 +545,35 @@ async function applyUpdate(
     if (to === 'cancelled' || to === 'closed')
       stmts.push(...savedUsersStatusNotifications(env, oppId, cur.title, to, ts));
   }
+  if (set.deadline_at !== undefined && cur.deadline_at && set.deadline_at)
+    stmts.push(...deadlineMoved(env, oppId, cur.title, cur.deadline_at, String(set.deadline_at), ts));
   await env.DB.batch(stmts);
   return events.length > 0 || !opts.mergeOnly;
+}
+
+/** Tell people who saved or track this, and move tracker entries that still used the published date. */
+function deadlineMoved(env: Env, oppId: string, title: string, from: string, to: string, ts: string) {
+  const later = Date.parse(to) > Date.parse(from);
+  return [
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
+       SELECT 'ntf_' || lower(hex(randomblob(10))), who.user_id, 'status_change', ?1, ?2, ?3, ?4, ?5, ?6
+       FROM (SELECT user_id FROM user_opportunity WHERE opportunity_id = ?4 AND state = 'saved'
+             UNION SELECT user_id FROM applications WHERE opportunity_id = ?4 AND deleted_at IS NULL
+               AND status IN ('interested','preparing')) who`,
+    ).bind(
+      `Deadline ${later ? 'extended' : 'brought forward'}: ${title.slice(0, 120)}`,
+      `The closing date moved from ${from.slice(0, 10)} to ${to.slice(0, 10)}.`,
+      `/app/opportunities/${oppId}`,
+      oppId,
+      `deadline-moved:${oppId}:${to}`,
+      ts,
+    ),
+    // A date the person chose themselves (for example an earlier target) is left alone.
+    env.DB.prepare(
+      'UPDATE applications SET deadline_at = ?, updated_at = ? WHERE opportunity_id = ? AND deadline_at = ? AND deleted_at IS NULL',
+    ).bind(to, ts, oppId, from),
+  ];
 }
 
 function savedUsersStatusNotifications(env: Env, oppId: string, title: string, status: string, ts: string) {

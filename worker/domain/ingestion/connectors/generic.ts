@@ -110,7 +110,7 @@ export const rssConnector: Connector = {
         status_hint: 'open',
         verification: VERIFICATION_FOR[source.source_type],
         meta: { feed_categories: e.categories },
-        requirements: extractRequirements(e.description, { category }),
+        requirements: extractRequirements(e.description, { category, title: e.title }),
         requirements_source: 'heuristic',
       });
     }
@@ -175,7 +175,7 @@ export const jsonConnector: Connector = {
         status_hint: 'open',
         verification: VERIFICATION_FOR[source.source_type],
         meta: {},
-        requirements: extractRequirements(description, { category }),
+        requirements: extractRequirements(description, { category, title }),
         requirements_source: 'heuristic',
       });
     }

@@ -22,6 +22,7 @@ const LABELS: Record<string, string> = {
   'ingestion.missing_runs_before_uncertain': 'Missing complete-listing runs before "status uncertain"',
   'alerts.min_score_default': 'Default minimum alert score',
   'matching.weights': 'Matching weight overrides (JSON)',
+  'ai.monthly_budget_usd': 'AI spending limit per month (US dollars)',
   'payments.enabled': 'Enable live checkout (requires provider credentials)',
 };
 

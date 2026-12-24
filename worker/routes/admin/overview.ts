@@ -39,7 +39,7 @@ overviewRoutes.get('/metrics', async (c) => {
     one("SELECT COUNT(*) AS n FROM notification_deliveries WHERE status = 'sent'"),
     one("SELECT COUNT(*) AS n FROM notification_deliveries WHERE status = 'failed'"),
     one(
-      "SELECT COUNT(*) AS n FROM subscriptions WHERE status = 'active' AND current_period_end > datetime('now')",
+      "SELECT COUNT(*) AS n FROM subscriptions WHERE status = 'active' AND current_period_end > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
     ),
     one("SELECT COUNT(*) AS n FROM payments WHERE status = 'completed'"),
     one("SELECT COUNT(*) AS n FROM opportunities WHERE moderation = 'pending'"),
@@ -57,6 +57,13 @@ overviewRoutes.get('/metrics', async (c) => {
   const runs = (await c.env.DB.prepare('SELECT * FROM ingestion_runs ORDER BY started_at DESC LIMIT 5').all())
     .results;
   const matches = await one('SELECT COUNT(*) AS n FROM matches');
+  // Members with a usable profile whom the service has never found anything for.
+  const neverMatched = await one(
+    "SELECT COUNT(DISTINCT p.user_id) AS n FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND u.status = 'active' AND p.completeness >= 20 AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.user_id = p.user_id)",
+  );
+  const aiMicro = await one(
+    "SELECT COALESCE(SUM(micro_usd), 0) AS n FROM ai_spend WHERE month = strftime('%Y-%m', 'now')",
+  );
   return c.json({
     users,
     profiles,
@@ -71,6 +78,8 @@ overviewRoutes.get('/metrics', async (c) => {
     completed_payments: payments,
     pending_moderation: pendingMod,
     matches,
+    never_matched: neverMatched,
+    ai_spend_usd: Math.round(aiMicro / 10_000) / 100,
     by_category: byCategory,
     by_verification: byVerification,
     recent_runs: runs,

@@ -21,6 +21,7 @@ import {
   useToast,
 } from '../../components/ui';
 import { api, ApiError } from '../../lib/api';
+import { saveDeadline } from '../../lib/calendar';
 import { fmtDate } from '../../lib/format';
 
 type App = {
@@ -48,6 +49,8 @@ const COLUMNS: Array<{ key: string; label: string; statuses: ApplicationStatus[]
   { key: 'closed', label: 'Closed', statuses: ['rejected', 'withdrawn', 'closed'] },
 ];
 
+/** Deadlines are times, shown and edited as the date in the person's own time zone. */
+const localDateInput = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-CA') : '');
 const dateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
 export default function Tracker() {
@@ -274,8 +277,14 @@ function EditModal({
         <TextInput
           label="Deadline"
           type="date"
-          value={dateInput(f.deadline_at ?? null)}
-          onChange={(e) => setF({ ...f, deadline_at: toIso(e.target.value) })}
+          value={localDateInput(f.deadline_at ?? null)}
+          onChange={(e) =>
+            setF({
+              ...f,
+              deadline_at: e.target.value ? new Date(`${e.target.value}T23:59:00`).toISOString() : null,
+            })
+          }
+          hint="We remind you three days before and again on the last day."
         />
         <SelectInput
           label="CV used"
@@ -324,6 +333,23 @@ function EditModal({
           value={f.notes ?? ''}
           onChange={(e) => setF({ ...f, notes: e.target.value })}
         />
+        {f.id && f.deadline_at && (
+          <button
+            type="button"
+            className="link text-left text-sm"
+            onClick={() =>
+              saveDeadline({
+                id: f.opportunity_id ?? f.id!,
+                title: f.title ?? '',
+                deadline: f.deadline_at!,
+                details: f.organization ?? '',
+                url: f.opportunity_id ? `${location.origin}/app/opportunities/${f.opportunity_id}` : '',
+              })
+            }
+          >
+            Add deadline to my calendar
+          </button>
+        )}
         {f.opportunity_id && (
           <Link to={`/app/opportunities/${f.opportunity_id}`} className="link text-sm">
             View opportunity

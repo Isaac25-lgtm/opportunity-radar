@@ -1,0 +1,262 @@
+/**
+ * Cases an outside review (24 December 2026) showed were wrong. Each one once told somebody they could apply
+ * when they could not, or the reverse. Keep every case: they are the promises the product makes.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  academicProfileSchema,
+  businessProfileSchema,
+  careerProfileSchema,
+  requirementsSchema,
+} from '../../shared/schemas';
+import { extractRequirements } from '../../worker/domain/ingestion/extract';
+import { mapGreenhouse, mapLever, mapRemotive } from '../../worker/domain/ingestion/connectors/jobs';
+import {
+  isRecommendable,
+  matchProfile,
+  rankMatches,
+  yearsFromExperience,
+  type MatchOpportunity,
+} from '../../worker/domain/matching';
+
+const opp = (o: Record<string, any>): MatchOpportunity =>
+  ({
+    id: 'x',
+    organization: 'Org',
+    description: '',
+    country: null,
+    countries: [],
+    location: null,
+    remote: 'unknown',
+    deadline_at: null,
+    status: 'open',
+    requirements_source: 'admin',
+    meta: {},
+    ...o,
+    requirements: requirementsSchema.parse(o.requirements ?? {}),
+  }) as MatchOpportunity;
+
+const career = (x = {}) =>
+  careerProfileSchema.parse({
+    headline: 'Data Analyst',
+    nationality: 'Uganda',
+    country: 'Uganda',
+    skills: ['Python', 'SQL'],
+    target_titles: ['Data Analyst'],
+    work_modes: ['remote'],
+    ...x,
+  });
+const academic = (x = {}) =>
+  academicProfileSchema.parse({
+    nationality: 'Uganda',
+    current_level: 'bachelor',
+    field_of_study: 'Data Science',
+    target_levels: ['phd'],
+    funding_need: 'full',
+    accepts_partial: false,
+    ...x,
+  });
+const run = (type: any, data: unknown, o: MatchOpportunity) => matchProfile({ id: 'p', type, data }, o);
+
+const remoteJob = (work: string[]) =>
+  opp({
+    category: 'job',
+    title: 'Data Analyst',
+    description: 'Python and SQL',
+    remote: 'remote',
+    requirements: { skills: ['python', 'sql'], work_countries: work },
+  });
+
+describe('where the work may be done from', () => {
+  it('rejects a US-only remote job for someone in Uganda, and accepts a worldwide one', () => {
+    expect(run('career', career(), remoteJob(['United States'])).eligibility).toBe('not_eligible');
+    expect(run('career', career(), remoteJob([])).eligibility).toBe('eligible');
+  });
+  it('accepts someone who has said they may work there', () => {
+    const p = career({ work_authorisation: ['United States'] });
+    expect(run('career', p, remoteJob(['United States'])).eligibility).toBe('eligible');
+  });
+  it('asks a national who lives elsewhere, and asks when sponsorship is offered', () => {
+    const national = career({ nationality: 'American' });
+    expect(run('career', national, remoteJob(['United States'])).eligibility).toBe('potential');
+    const o = remoteJob(['United States']);
+    o.requirements.visa_sponsorship = true;
+    expect(run('career', career(), o).eligibility).toBe('potential');
+  });
+  it('asks when the rule is not a place we know', () => {
+    expect(run('career', career(), remoteJob(['CET timezone'])).eligibility).toBe('potential');
+  });
+  it('never recommends an excluded location, even when the person may work there', () => {
+    const p = career({ work_authorisation: ['United States'], excluded_locations: ['United States'] });
+    const m = run('career', p, remoteJob(['United States']));
+    expect(m.conflicts).toHaveLength(1);
+    expect(isRecommendable(m)).toBe(false);
+  });
+  it('reads the rule from older stored listings too', () => {
+    const o = remoteJob([]);
+    o.meta = { candidate_required_location: 'USA Only' };
+    expect(run('career', career(), o).eligibility).toBe('not_eligible');
+  });
+  it('keeps the source location rule for each job source', () => {
+    const rem = mapRemotive(
+      {
+        id: 1,
+        url: 'https://remotive.com/x',
+        title: 'Analyst',
+        description: 'x',
+        candidate_required_location: 'USA Only',
+      },
+      [],
+    )!;
+    expect(rem.requirements.work_countries).toEqual(['United States']);
+    const gh = mapGreenhouse(
+      {
+        id: 1,
+        absolute_url: 'https://x.test/1',
+        title: 'Analyst',
+        content: 'x',
+        location: { name: 'Nairobi, Kenya' },
+      },
+      'Org',
+    )!;
+    expect([gh.country, gh.requirements.work_countries]).toEqual(['Kenya', []]);
+    const lv = mapLever(
+      {
+        id: '1',
+        hostedUrl: 'https://x.test/1',
+        text: 'Analyst',
+        descriptionPlain: 'x',
+        country: 'ZA',
+        workplaceType: 'remote',
+        categories: { location: 'Remote - South Africa' },
+      },
+      'Org',
+    )!;
+    expect([lv.country, lv.requirements.work_countries]).toEqual(['South Africa', ['South Africa']]);
+  });
+  it('asks about permission to work for an on-site job abroad', () => {
+    const o = opp({
+      category: 'job',
+      title: 'Data Analyst',
+      description: 'Python SQL',
+      country: 'Germany',
+      remote: 'onsite',
+    });
+    expect(run('career', career(), o).missing.join(' ')).toContain('may work in Germany');
+  });
+  it('leaves out employers the person excluded', () => {
+    const o = remoteJob([]);
+    o.organization = 'Acme Holdings Ltd';
+    expect(isRecommendable(run('career', career({ excluded_employers: ['Acme Holdings'] }), o))).toBe(false);
+  });
+});
+
+describe('scholarships', () => {
+  const phd = (text: string, req = {}) =>
+    opp({
+      category: 'scholarship',
+      title: 'PhD in Data Science',
+      description: text,
+      requirements: {
+        ...extractRequirements(text, { category: 'scholarship', title: 'PhD in Data Science' }),
+        fields: ['Data Science'],
+        ...req,
+      },
+    });
+  const needsMaster = phd("Fully funded PhD. Applicants must hold a completed master's degree.");
+
+  it('rejects a bachelor holder when a completed master is required', () => {
+    expect(run('academic', academic(), needsMaster).eligibility).toBe('not_eligible');
+    expect(run('academic', academic({ current_level: 'master' }), needsMaster).eligibility).toBe('eligible');
+  });
+  it('asks, rather than rejects, when the missing degree is expected', () => {
+    const m = run('academic', academic({ expected_level: 'master', expected_date: '2027-03' }), needsMaster);
+    expect(m.eligibility).toBe('potential');
+    expect(m.missing.join(' ')).toContain('2027-03');
+  });
+  it('accepts a bachelor holder when the notice says so', () => {
+    const m = run(
+      'academic',
+      academic(),
+      phd("Fully funded PhD. Bachelor's degree holders may apply directly."),
+    );
+    expect(m.eligibility).toBe('eligible');
+  });
+  it('only asks when the usual entry level is assumed, not stated', () => {
+    expect(run('academic', academic(), phd('Fully funded PhD.')).eligibility).toBe('potential');
+  });
+  it('keeps partial funding out of recommendations when full funding is needed', () => {
+    const m = run('academic', academic({ current_level: 'master' }), phd('Partially funded PhD.'));
+    expect(m.eligibility).toBe('eligible');
+    expect(isRecommendable(m)).toBe(false);
+    const ok = run(
+      'academic',
+      academic({ current_level: 'master', accepts_partial: true }),
+      phd('Partially funded PhD.'),
+    );
+    expect(isRecommendable(ok)).toBe(true);
+  });
+  it('respects nationalities that are ruled out', () => {
+    const m = run('academic', academic(), phd('Fully funded PhD.', { excluded_countries: ['Uganda'] }));
+    expect(m.eligibility).toBe('not_eligible');
+  });
+});
+
+describe('honesty about what was checked', () => {
+  it('never says "you qualify" from automatically read requirements', () => {
+    for (const requirements_source of ['heuristic', 'none']) {
+      const o = { ...remoteJob([]), requirements_source } as MatchOpportunity;
+      expect(run('career', career(), o).eligibility).toBe('potential');
+    }
+  });
+  it('does not recommend a call that is only announced', () => {
+    const o = remoteJob([]);
+    o.meta = { opp_status: 'forecasted' };
+    expect(isRecommendable(run('career', career(), o))).toBe(false);
+  });
+  it('ranks what breaks the person’s rules below what does not', () => {
+    const good = { id: 'good', match: { ...run('career', career(), remoteJob([])), score: 50 } };
+    const bad = { id: 'bad', match: { ...good.match, score: 99, conflicts: ['x'] } };
+    expect(rankMatches([bad, good]).map((x) => x.id)).toEqual(['good', 'bad']);
+  });
+});
+
+describe('companies', () => {
+  const firm = (past: any[]) =>
+    businessProfileSchema.parse({
+      registration_country: 'Uganda',
+      is_registered: true,
+      service_lines: ['Software development'],
+      procurement_categories: ['services'],
+      past_contracts: past,
+    });
+  const tender = opp({
+    category: 'tender',
+    title: 'Software development services',
+    description: 'software development',
+    country: 'Uganda',
+    requirements: { min_past_contracts: 2, procurement_categories: ['services'] },
+  });
+  it('does not count unrelated contracts as similar work', () => {
+    const m = run('business', firm([{ title: 'Catering' }, { title: 'Printing' }]), tender);
+    expect(m.eligibility).toBe('potential');
+    expect(m.missing.join(' ')).toContain('0 of the 2');
+  });
+  it('counts comparable contracts', () => {
+    const m = run(
+      'business',
+      firm([{ title: 'Payroll software development' }, { title: 'Clinic software' }]),
+      tender,
+    );
+    expect(m.eligibility).toBe('eligible');
+  });
+});
+
+describe('experience', () => {
+  it('counts overlapping jobs once and separate jobs in full', () => {
+    const a = { start: '2021-01', end: '2024-01' };
+    expect(yearsFromExperience([a, a])).toBe(3);
+    expect(yearsFromExperience([a, { start: '2023-01', end: '2025-01' }])).toBe(4);
+    expect(yearsFromExperience([a, { start: '2025-01', end: '2026-01' }])).toBe(4);
+  });
+});

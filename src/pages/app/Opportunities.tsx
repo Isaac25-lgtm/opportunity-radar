@@ -166,6 +166,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
             onChange={(e) => set('eligibility', e.target.value)}
             placeholder="Any"
             options={[
+              { value: 'can_apply', label: 'Only what I can apply for' },
               { value: 'eligible', label: 'You qualify' },
               { value: 'potential', label: 'You may qualify' },
               { value: 'insufficient', label: 'Need more details' },
@@ -293,7 +294,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-ink-500">
               {data
-                ? `${data.total.toLocaleString()} result${data.total === 1 ? '' : 's'}${data.capped ? ' (most recent 400 ranked)' : ''}`
+                ? `${data.total.toLocaleString()} result${data.total === 1 ? '' : 's'}${data.capped ? ' (newest 5,000 ranked; use filters to narrow down)' : ''}`
                 : ' '}
             </p>
             <select

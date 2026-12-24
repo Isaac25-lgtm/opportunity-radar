@@ -233,7 +233,7 @@ export function textToDocx(title: string, body: string): Promise<Blob> {
 }
 
 /** Extracts plain text from a PDF or DOCX in the browser. Files never leave the device for parsing. */
-export async function extractText(file: File): Promise<string> {
+export async function extractText(file: File, maxPages = 15): Promise<string> {
   const name = file.name.toLowerCase();
   const buf = await file.arrayBuffer();
   const head = new Uint8Array(buf.slice(0, 5));
@@ -251,7 +251,7 @@ export async function extractText(file: File): Promise<string> {
       disableFontFace: true,
     }).promise;
     const pages: string[] = [];
-    for (let i = 1; i <= Math.min(pdf.numPages, 15); i++) {
+    for (let i = 1; i <= Math.min(pdf.numPages, maxPages); i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       let line = '';

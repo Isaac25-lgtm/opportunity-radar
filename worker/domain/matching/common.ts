@@ -1,5 +1,6 @@
 import type { Eligibility, OpportunityCategory, ProfileType } from '../../../shared/constants';
 import type { Requirements } from '../../../shared/schemas';
+import { countryEligibility } from '../../../shared/countries';
 
 export type MatchOpportunity = {
   id: string;
@@ -29,6 +30,8 @@ export type MatchResult = {
   reasons: MatchReason[];
   missing: string[];
   disqualifiers: string[];
+  /** The person's own rules this breaks (or a call that is not open yet). Never changes eligibility. */
+  conflicts: string[];
   facts_used: string[];
   requirements_used: string[];
   components: Array<{ key: string; weight: number; value: number | null }>;
@@ -42,6 +45,7 @@ export class Evidence {
   reasons: MatchReason[] = [];
   missing: string[] = [];
   disqualifiers: string[] = [];
+  conflicts: string[] = [];
   facts: string[] = [];
   reqs: string[] = [];
   components: Component[] = [];
@@ -57,6 +61,9 @@ export class Evidence {
   }
   disqualify(d: string) {
     if (!this.disqualifiers.includes(d)) this.disqualifiers.push(d);
+  }
+  conflict(c: string) {
+    if (!this.conflicts.includes(c)) this.conflicts.push(c);
   }
   fact(f: string) {
     if (f && !this.facts.includes(f)) this.facts.push(f);
@@ -219,20 +226,27 @@ export function yearsFromExperience(
   items: Array<{ start?: string; end?: string; current?: boolean }>,
   now = new Date(),
 ): number | null {
-  let months = 0;
-  let any = false;
+  // Months since year 0. Overlapping jobs count once: two jobs held side by side for three years are three
+  // years of experience, not six.
+  const spans: Array<[number, number]> = [];
   for (const e of items) {
     const s = parseYm(e.start);
     if (!s) continue;
     const end = e.current ? { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1 } : parseYm(e.end);
     if (!end) continue;
-    const diff = (end.y - s.y) * 12 + (end.m - s.m);
-    if (diff > 0 && diff < 600) {
-      months += diff;
-      any = true;
-    }
+    const from = s.y * 12 + s.m;
+    const to = end.y * 12 + end.m;
+    if (to > from && to - from < 600) spans.push([from, to]);
   }
-  return any ? Math.round((months / 12) * 10) / 10 : null;
+  if (!spans.length) return null;
+  spans.sort((a, b) => a[0] - b[0]);
+  let months = 0;
+  let reached = -Infinity;
+  for (const [from, to] of spans) {
+    months += Math.max(0, to - Math.max(from, reached));
+    reached = Math.max(reached, to);
+  }
+  return Math.round((months / 12) * 10) / 10;
 }
 function parseYm(v?: string): { y: number; m: number } | null {
   if (!v) return null;
@@ -268,12 +282,70 @@ export function combine(
   return { score: Math.round(v * 100), coverage };
 }
 
+/** Shown when requirements were read automatically: we never say "you qualify" on their strength alone. */
+export const UNVERIFIED_NOTE =
+  'We read this notice automatically, so requirements may be missing. Check the official notice before you apply.';
+
+const requirementsChecked = (o: MatchOpportunity) =>
+  o.requirements_source === 'admin' || o.requirements_source === 'structured';
+
+/** Announced but not accepting applications yet. */
+export const isUpcoming = (meta: Record<string, any> | null | undefined) =>
+  meta?.opp_status === 'forecasted' || meta?.availability === 'upcoming';
+
+/** Nationality (or registration) rules, shared by all profile types. */
+export function checkExcluded(ev: Evidence, excluded: string[], country: string, what: string) {
+  if (!excluded.length) return;
+  ev.req(`Not open to: ${excluded.join(', ')}`);
+  if (country && countryEligibility(excluded, country) === 'yes')
+    ev.disqualify(`Not open to applicants from ${excluded.join(', ')}; your ${what} is ${country}.`);
+}
+
+/**
+ * Where the work may be done from. Remote working and permission to work are different things: a remote job
+ * open to US residents only is not open to someone in Uganda. `authorised` are countries where the person
+ * lives or has said they may already work.
+ */
+export function checkWorkLocation(ev: Evidence, r: Requirements, authorised: string[], nationality: string) {
+  const places = r.work_countries;
+  if (!places.length) return;
+  const label = places.join(', ');
+  ev.req(`Must live in or be allowed to work in: ${label}`);
+  const known = authorised.filter(Boolean);
+  if (!known.length && !nationality) {
+    ev.miss(`Add your country of residence: this role is limited to people who can work in ${label}.`);
+    return;
+  }
+  const checks = known.map((c) => countryEligibility(places, c));
+  if (checks.includes('yes')) {
+    ev.reason('Work location', `You can work from ${label}, as the notice requires.`);
+    return;
+  }
+  if (nationality && countryEligibility(places, nationality) === 'yes') {
+    ev.miss(`Confirm you can work from ${label}: you are a national but do not live there.`);
+    return;
+  }
+  if (checks.includes('unknown') || !known.length) {
+    ev.miss(`Confirm you can work from where the notice requires: ${label}.`);
+    return;
+  }
+  if (r.visa_sponsorship === true) {
+    ev.miss(`Open to people who can work in ${label}. Visa sponsorship is mentioned: confirm it covers you.`);
+    return;
+  }
+  ev.disqualify(
+    `Only for people who live in or may work in ${label}; your profile shows ${known.join(', ')}.`,
+  );
+}
+
 export function finalize(
   profileType: ProfileType,
   o: MatchOpportunity,
   ev: Evidence,
   minCoverage = 0.45,
 ): MatchResult {
+  if (isUpcoming(o.meta))
+    ev.conflict('Not open yet: this call has been announced but is not accepting applications.');
   const combined = combine(ev.components, minCoverage);
   const coverage = combined.coverage;
   const score =
@@ -288,6 +360,12 @@ export function finalize(
   if (o.requirements_source === 'heuristic' && confidence === 'high') confidence = 'medium';
   if (o.requirements_source === 'none') confidence = 'low';
   if (ev.missing.length >= 3 && confidence === 'high') confidence = 'medium';
+
+  // Requirements nobody has checked cannot support "you qualify".
+  if (eligibility === 'eligible' && !requirementsChecked(o)) {
+    eligibility = 'potential';
+    ev.miss(UNVERIFIED_NOTE);
+  }
 
   const dl = formatDeadline(o);
   let next: string;
@@ -306,6 +384,8 @@ export function finalize(
     default:
       next = `Review the official notice and apply${dl ? ` before ${dl}` : ''}.`;
   }
+  if (ev.conflicts.length && eligibility !== 'not_eligible')
+    next = `Outside your preferences: ${ev.conflicts[0]}`;
   return {
     profile_type: profileType,
     eligibility,
@@ -314,6 +394,7 @@ export function finalize(
     reasons: ev.reasons,
     missing: ev.missing,
     disqualifiers: ev.disqualifiers,
+    conflicts: ev.conflicts,
     facts_used: ev.facts,
     requirements_used: ev.reqs,
     components: ev.components,

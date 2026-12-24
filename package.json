@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Opportunity Radar: profiles, CV builder and explainable opportunity matching for Uganda and East Africa, on Cloudflare Workers.",
+  "description": "Opportunity Radar: profiles, CV builder and explainable opportunity matching worldwide, on Cloudflare Workers.",
   "scripts": {
     "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "wrangler dev --port 8787",

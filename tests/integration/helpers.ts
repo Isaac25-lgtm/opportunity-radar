@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getPlatformProxy } from 'wrangler';
 import { app } from '../../worker/index';
 import type { Env } from '../../worker/env';
+import { memoryEnv } from './memory-env';
 
 export type TestEnv = Env & { __dispose: () => Promise<void> };
 
 export async function createEnv(overrides: Partial<Env> = {}): Promise<TestEnv> {
-  const proxy = await getPlatformProxy<Env>({ configPath: 'wrangler.jsonc', persist: false });
+  const proxy = memoryEnv();
   const env = {
     ...(proxy.env as Env),
     ENVIRONMENT: 'test',

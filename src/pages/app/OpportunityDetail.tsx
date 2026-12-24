@@ -4,6 +4,7 @@ import {
   BookmarkCheck,
   Building2,
   CalendarClock,
+  CalendarPlus,
   ChevronRight,
   EyeOff,
   FileText,
@@ -34,6 +35,7 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { saveDeadline } from '../../lib/calendar';
 import { deadlineLabel, fmtDate, fmtDateTime, relTime } from '../../lib/format';
 
 type Detail = {
@@ -80,10 +82,14 @@ function Req({ r }: { r: Record<string, any> }) {
         either: 'Individuals or organisations',
       }[r.applicant_type as string] ?? r.applicant_type,
     ]);
-  if (list(r.eligible_countries)) rows.push(['Eligible countries', list(r.eligible_countries)]);
+  if (list(r.eligible_countries)) rows.push(['Open to nationals of', list(r.eligible_countries)]);
+  if (list(r.excluded_countries)) rows.push(['Not open to', list(r.excluded_countries)]);
+  if (list(r.work_countries)) rows.push(['You must be able to work in', list(r.work_countries)]);
+  if (r.visa_sponsorship !== null && r.visa_sponsorship !== undefined)
+    rows.push(['Visa sponsorship', r.visa_sponsorship ? 'Mentioned as available' : 'Not offered']);
   if (r.education_level)
     rows.push(['Minimum education', EDUCATION_LABELS[r.education_level as keyof typeof EDUCATION_LABELS]]);
-  if (list(r.degree_levels)) rows.push(['Levels', list(r.degree_levels)]);
+  if (list(r.degree_levels)) rows.push(['Levels offered', list(r.degree_levels)]);
   if (r.min_experience_years) rows.push(['Experience', `${r.min_experience_years}+ years`]);
   if (list(r.fields)) rows.push(['Fields', list(r.fields)]);
   if (list(r.skills)) rows.push(['Skills mentioned', list(r.skills)]);
@@ -95,6 +101,7 @@ function Req({ r }: { r: Record<string, any> }) {
   if (r.tax_clearance_required) rows.push(['Tax', 'Valid tax clearance required']);
   if (r.min_turnover_ugx)
     rows.push(['Minimum turnover', `UGX ${Number(r.min_turnover_ugx).toLocaleString()}`]);
+  if (r.min_turnover_text) rows.push(['Minimum turnover', r.min_turnover_text]);
   if (r.min_years_in_operation) rows.push(['Years in operation', `${r.min_years_in_operation}+`]);
   if (r.min_past_contracts) rows.push(['Similar past contracts', `${r.min_past_contracts}+`]);
   if (list(r.certifications)) rows.push(['Certifications', list(r.certifications)]);
@@ -200,19 +207,27 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
             {o.deadline_at && (
               <p className="mt-2 text-sm text-ink-500">
                 Deadline: {fmtDateTime(o.deadline_at, o.deadline_tz)}
-                {o.deadline_note && ` — ${o.deadline_note}`}
+                {fmtDateTime(o.deadline_at, o.deadline_tz) !== fmtDateTime(o.deadline_at) &&
+                  ` (${fmtDateTime(o.deadline_at)} your time)`}
+                {o.deadline_note && `. ${o.deadline_note}`}
               </p>
             )}
             {o.reference_no && <p className="mt-1 text-sm text-ink-500">Reference: {o.reference_no}</p>}
+            {o.upcoming && (
+              <Alert tone="warn" className="mt-4" title="Not open yet">
+                This call has been announced but is not accepting applications. Save it and we tell you if the
+                dates change.
+              </Alert>
+            )}
             {closed && (
               <Alert tone="warn" className="mt-4">
                 {STATE_HELP[o.display_state]}
               </Alert>
             )}
             {o.display_state === 'aggregator_only' && (
-              <Alert tone="warn" className="mt-4" title="Aggregator listing">
-                {o.attribution ?? 'This listing comes from an aggregator.'} Try to confirm it on the
-                employer’s own website before applying.
+              <Alert tone="warn" className="mt-4" title="Found on a job board">
+                {o.attribution ?? 'This listing comes from a job board.'} Try to confirm it on the employer’s
+                own website before applying.
               </Alert>
             )}
             <div className="mt-6 flex flex-wrap gap-2">
@@ -263,6 +278,22 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
                   Check my match
                 </Link>
               )}
+              {o.deadline_at && !closed && (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    saveDeadline({
+                      id: o.id,
+                      title: o.title,
+                      deadline: o.deadline_at!,
+                      details: o.organization,
+                      url: applyUrl,
+                    })
+                  }
+                >
+                  <CalendarPlus className="h-4 w-4" /> Add to calendar
+                </Button>
+              )}
             </div>
             <p className="mt-3 text-xs text-ink-400">
               We never submit applications for you. Never pay a fee to apply.
@@ -273,7 +304,7 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
             <h2 className="text-lg font-semibold">Requirements</h2>
             {o.requirements_source === 'heuristic' && (
               <p className="mb-3 mt-1 text-xs text-ink-500">
-                Extracted automatically from the notice text — confirm on the official page.
+                Read automatically from the notice, so something may be missing. Confirm on the official page.
               </p>
             )}
             {o.requirements_source === 'none' && (
@@ -303,7 +334,15 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
                       v !== null &&
                       v !== '' &&
                       !(Array.isArray(v) && !v.length) &&
-                      !['attribution', 'buyer_website'].includes(k) &&
+                      ![
+                        'attribution',
+                        'buyer_website',
+                        'ats',
+                        'opp_status',
+                        'requisition_id',
+                        'agency_code',
+                        'document_url',
+                      ].includes(k) &&
                       typeof v !== 'object',
                   )
                   .map(([k, v]) => (

@@ -133,10 +133,13 @@ const SCORE_BANDS: Array<[string, string]> = [
 ];
 
 const ELIGIBILITY_HELP: Array<['eligible' | 'potential' | 'not_eligible' | 'insufficient', string]> = [
-  ['eligible', 'Based on what you told us, you meet every requirement the notice states.'],
+  [
+    'eligible',
+    'Our team has checked this notice’s requirements, and based on what you told us you meet all of them.',
+  ],
   [
     'potential',
-    'You meet everything we can check, but there is something to confirm, such as your nationality or a certificate. The listing tells you what.',
+    'Nothing we found rules you out, but there is something to confirm. Most notices are read automatically, so always check the official notice. The listing tells you what to look for.',
   ],
   [
     'not_eligible',

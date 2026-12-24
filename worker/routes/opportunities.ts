@@ -12,8 +12,8 @@ import { getConfig, getWeights, planForProfileType, userPlan } from '../lib/stor
 import { allowsMatchCategory, allowsProfileType } from '../../shared/entitlements';
 import { countryNamesIn } from '../../shared/countries';
 import { clampInt, nowIso, parseJson } from '../lib/util';
-import { scoreRows, toMatchOpportunity, toProfileRecord } from '../domain/feed';
-import { matchProfile, rankMatches } from '../domain/matching';
+import { MAX_SCAN, rowsById, scoreIds, toMatchOpportunity, toProfileRecord } from '../domain/feed';
+import { isRecommendable, matchProfile, rankMatches, type MatchResult } from '../domain/matching';
 import { OPP_LIST_COLUMNS, publicOpportunity } from '../domain/opportunities';
 
 export const opportunityRoutes = new Hono<AppEnv>();
@@ -113,36 +113,46 @@ opportunityRoutes.get('/', async (c) => {
   const saved = new Map(savedRows.map((r) => [r.opportunity_id, r.state]));
 
   if (profile && plan && view !== 'all') {
-    const rows = (
+    // Everything that passes the filters is scored before anything is ranked or paged.
+    const found = (
       await c.env.DB.prepare(
-        `SELECT ${OPP_LIST_COLUMNS} FROM opportunities o LEFT JOIN sources s ON s.id = o.source_id WHERE ${whereSql} ORDER BY ${order} LIMIT 400`,
+        `SELECT o.id, o.category FROM opportunities o WHERE ${whereSql} ORDER BY ${order} LIMIT ${MAX_SCAN + 1}`,
       )
         .bind(...binds)
-        .all<any>()
+        .all<{ id: string; category: string }>()
     ).results;
-
+    const capped = found.length > MAX_SCAN;
+    const rows = found.slice(0, MAX_SCAN);
     const weights = await getWeights(c.env);
-    const permitted = rows.filter((row) => allowsMatchCategory(plan.code, row.category));
-    let scored = scoreRows(profile, permitted, weights);
     const minScore = q.min_score ? clampInt(q.min_score, 0, 100, 0) : 0;
-    if (minScore) scored = scored.filter((s) => (s.match.score ?? 0) >= minScore);
-    if (q.eligibility) scored = scored.filter((s) => s.match.eligibility === q.eligibility);
-    if (sort === 'match') scored = rankMatches(scored);
-    const matches = new Map(scored.map(({ row, match }) => [row.id, match]));
+    const matches = await scoreIds(
+      c.env,
+      profile,
+      rows.filter((r) => allowsMatchCategory(plan.code, r.category)).map((r) => r.id),
+      weights,
+    );
+    const keep = (m: MatchResult) =>
+      (m.score ?? 0) >= minScore &&
+      (!q.eligibility ||
+        (q.eligibility === 'can_apply' ? isRecommendable(m) : m.eligibility === q.eligibility));
+    const scored = rows.flatMap((r) => {
+      const match = matches.get(r.id);
+      return match && keep(match) ? [{ id: r.id, match }] : [];
+    });
+    // Listings outside the plan stay browsable, after the matches, unless a match filter is on.
     const browse =
-      minScore || q.eligibility ? [] : rows.filter((row) => !allowsMatchCategory(plan.code, row.category));
+      minScore || q.eligibility ? [] : rows.filter((r) => !allowsMatchCategory(plan.code, r.category));
     const unlock = browse.length ? await planForProfileType(c.env, view, browse[0].category) : null;
-    const ordered =
-      sort === 'match'
-        ? [...scored.map(({ row }) => row), ...browse]
-        : rows.filter(
-            (row) =>
-              matches.has(row.id) ||
-              (!minScore && !q.eligibility && !allowsMatchCategory(plan.code, row.category)),
-          );
+    let ordered: string[];
+    if (sort === 'match') ordered = [...rankMatches(scored).map((x) => x.id), ...browse.map((r) => r.id)];
+    else {
+      const show = new Set([...scored.map((x) => x.id), ...browse.map((r) => r.id)]);
+      ordered = rows.filter((r) => show.has(r.id)).map((r) => r.id);
+    }
     const total = ordered.length;
+    const pageRows = await rowsById(c.env, ordered.slice((page - 1) * PAGE, page * PAGE));
     return c.json({
-      items: ordered.slice((page - 1) * PAGE, page * PAGE).map((r) => {
+      items: pageRows.map((r) => {
         const match = matches.get(r.id);
         return {
           ...publicOpportunity(r, staleHours),
@@ -151,6 +161,8 @@ opportunityRoutes.get('/', async (c) => {
                 score: match.score,
                 eligibility: match.eligibility,
                 confidence: match.confidence,
+                // The most useful single line: what blocks it, then what to check, then why it fits.
+                blocker: match.disqualifiers[0] ?? match.conflicts[0] ?? null,
                 top_reason: match.reasons[0]?.detail ?? null,
                 missing_count: match.missing.length,
               }
@@ -163,7 +175,7 @@ opportunityRoutes.get('/', async (c) => {
       page,
       pages: Math.ceil(total / PAGE),
       matched: true,
-      capped: rows.length >= 400,
+      capped,
     });
   }
 

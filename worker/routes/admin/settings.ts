@@ -93,6 +93,7 @@ const EDITABLE_CONFIG: Record<string, z.ZodTypeAny> = {
   'alerts.min_score_default': z.number().int().min(0).max(100),
   'matching.weights': z.record(z.string(), z.record(z.string(), z.number().min(0).max(100))),
   'payments.enabled': z.boolean(),
+  'ai.monthly_budget_usd': z.number().min(0).max(1000),
 };
 
 settingsRoutes.get('/config', async (c) => {

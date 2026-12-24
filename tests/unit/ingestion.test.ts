@@ -94,7 +94,7 @@ describe('other connectors (real fixtures)', () => {
     expect(i.verification).toBe('verified_official');
     expect(i.official_url).toBe(`https://www.grants.gov/search-results-detail/${h[0].id}`);
     expect(i.requirements_source).toBe('none');
-    expect(i.deadline_at).toMatch(/^2027-02-14/);
+    expect(i.deadline_at).toBe('2027-02-15T04:59:00.000Z');
   });
   it('Remotive listings are aggregator-only with attribution and location filtering', () => {
     const jobs = fx('remotive.json').jobs;
@@ -252,7 +252,7 @@ describe('normalisation and identity', () => {
   });
   it('parses published date formats', () => {
     expect(parseDate('04-Nov-2026')).toBe('2026-11-04T00:00:00.000Z');
-    expect(parseDate('02/14/2027')).toBe('2027-02-14T23:59:00.000Z');
+    expect(parseDate('02/14/2027')).toBe('2027-02-15T04:59:00.000Z');
     expect(parseDate(1786469891368)).toMatch(/^2026-/);
     expect(parseDate('not a date')).toBeNull();
     expect(localToUtc('2026-11-20', null, 'Rwanda')).toMatchObject({

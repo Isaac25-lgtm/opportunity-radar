@@ -48,7 +48,7 @@ const professionals: Persona[] = [
     profileType: 'career',
     cvTemplate: 'modern',
     expectTop: 'job_data_analyst',
-    expectEligibility: { job_data_analyst: 'eligible', job_head_chef: 'eligible' },
+    expectEligibility: { job_data_analyst: 'eligible', job_head_chef: 'potential' },
     profile: {
       headline: 'Senior Data Analyst',
       summary:
@@ -130,7 +130,7 @@ const professionals: Persona[] = [
     profileType: 'career',
     cvTemplate: 'modern',
     expectTop: 'job_me_specialist',
-    expectEligibility: { job_me_specialist: 'eligible', job_programme_data_officer: 'eligible' },
+    expectEligibility: { job_me_specialist: 'eligible', job_programme_data_officer: 'potential' },
     profile: {
       headline: 'Monitoring and Evaluation Specialist (Public Health)',
       summary:

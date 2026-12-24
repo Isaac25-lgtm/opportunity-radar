@@ -21,6 +21,8 @@ export default function Overview() {
     ['Enabled sources', data.enabled_sources, '/admin/sources'],
     ['Pending moderation', data.pending_moderation, '/admin/opportunities?moderation=pending'],
     ['Stored matches', data.matches],
+    ['Members never matched', data.never_matched],
+    ['AI spend this month (USD)', data.ai_spend_usd],
     ['Notifications', data.notifications],
     ['Emails sent', data.deliveries_sent],
     ['Email failures', data.deliveries_failed],

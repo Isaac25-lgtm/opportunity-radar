@@ -2,6 +2,7 @@ import { TURNOVER_BANDS, type BusinessProfile } from '../../../shared/schemas';
 import {
   Evidence,
   canonicalCountry,
+  checkExcluded,
   containsTerm,
   countryEligibility,
   deadlinePassed,
@@ -74,6 +75,8 @@ export function matchBusiness(
     }
   }
 
+  checkExcluded(ev, r.excluded_countries, p.registration_country, 'country of registration');
+
   // Turnover
   if (r.min_turnover_ugx) {
     ev.req(`Minimum annual turnover: ${fmtUgx(r.min_turnover_ugx)}`);
@@ -96,6 +99,11 @@ export function matchBusiness(
     }
   }
 
+  if (r.min_turnover_text) {
+    ev.req(`Minimum annual turnover: ${r.min_turnover_text}`);
+    ev.miss(`Confirm your annual turnover meets the minimum (${r.min_turnover_text}).`);
+  }
+
   // Years in operation
   if (r.min_years_in_operation) {
     ev.req(`Minimum years in operation: ${r.min_years_in_operation}`);
@@ -113,12 +121,23 @@ export function matchBusiness(
   // Past performance
   if (r.min_past_contracts) {
     ev.req(`Similar past contracts: at least ${r.min_past_contracts}`);
-    const n = p.past_contracts.length;
-    if (n < r.min_past_contracts)
+    // Only comparable work counts: catering contracts do not qualify a firm for a software tender.
+    const target = `${o.title} ${o.meta?.project_name ?? ''}`;
+    const similar = p.past_contracts.filter(
+      (c) => phraseSimilarity([c.title, c.description].filter(Boolean), target).value >= 0.34,
+    );
+    if (similar.length < r.min_past_contracts)
       ev.miss(
-        `The notice asks for ${r.min_past_contracts} similar contracts; your profile records ${n}. Add evidence of past contracts.`,
+        `The notice asks for ${r.min_past_contracts} similar contracts; ${similar.length} of the ${p.past_contracts.length} in your profile look similar. Confirm comparable work, value and dates.`,
       );
-    else ev.reason('Past performance', `Your profile records ${n} past contracts.`);
+    else
+      ev.reason(
+        'Past performance',
+        `${similar.length} similar past contracts: ${similar
+          .slice(0, 3)
+          .map((c) => c.title)
+          .join('; ')}. Have proof of value and dates ready.`,
+      );
   }
 
   // Certifications and licenses — never assume.

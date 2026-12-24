@@ -177,7 +177,26 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
             { value: 'remote', label: 'Remote' },
           ],
         },
-        { key: 'excluded_locations', label: 'Locations to exclude', type: 'tags', vocab: COUNTRY_NAMES },
+        {
+          key: 'work_authorisation',
+          label: 'Other countries where you may already work',
+          type: 'tags',
+          vocab: PLACE_CHOICES.filter((p) => p !== 'Worldwide'),
+          hint: 'Citizenship, residence or a work permit. Some remote jobs are only for people allowed to work in one country.',
+        },
+        {
+          key: 'excluded_locations',
+          label: 'Locations to leave out',
+          type: 'tags',
+          vocab: PLACE_CHOICES.filter((p) => p !== 'Worldwide'),
+          hint: 'We never recommend or alert you about these.',
+        },
+        {
+          key: 'excluded_employers',
+          label: 'Employers to leave out',
+          type: 'tags',
+          hint: 'For example, your current employer.',
+        },
       ],
     },
     {
@@ -348,6 +367,14 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
       title: 'Academic background',
       fields: [
         { key: 'current_level', label: 'Highest qualification held', type: 'select', options: eduOpts },
+        {
+          key: 'expected_level',
+          label: 'Qualification you are finishing (if any)',
+          type: 'select',
+          options: eduOpts,
+          hint: 'Include one where only the certificate is pending.',
+        },
+        { key: 'expected_date', label: 'When you expect it', type: 'month' },
         {
           key: 'field_of_study',
           label: 'Field of study',

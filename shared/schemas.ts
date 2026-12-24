@@ -70,6 +70,9 @@ export const careerProfileSchema = z.object({
     .default([]),
   preferred_countries: list(80, 30),
   excluded_locations: list(80, 30),
+  /** Countries where the person may already work, besides where they live. */
+  work_authorisation: list(80, 30),
+  excluded_employers: list(150, 30),
   salary_expectation: optStr(80),
   skills: list(80, 80),
   languages: z.array(languageSchema).max(15).default([]),
@@ -125,6 +128,9 @@ export const academicProfileSchema = z.object({
   languages: z.array(languageSchema).max(15).default([]),
   funding_need: z.enum(['full', 'partial', 'any']).nullable().optional().default(null),
   accepts_partial: z.boolean().nullable().optional().default(null),
+  /** A qualification still in progress, and when it is expected (YYYY-MM). */
+  expected_level: edu,
+  expected_date: yearMonth,
   publications: z
     .array(z.object({ title: str(300), venue: optStr(200), year: optStr(10) }))
     .max(50)
@@ -204,10 +210,18 @@ export const profileSchemas = {
 /* ---------------- Opportunity requirements ---------------- */
 export const requirementsSchema = z.object({
   applicant_type: z.enum(['individual', 'business', 'either', 'unknown']).optional().default('unknown'),
+  /** Nationality (or, for firms, registration) the notice requires. Empty means none stated. */
   eligible_countries: list(80, 80),
+  /** Nationalities the notice explicitly rules out. */
+  excluded_countries: list(80, 80),
+  /** Where the worker must live or already be allowed to work. Separate from remote working. */
+  work_countries: list(80, 80),
+  visa_sponsorship: z.boolean().nullable().optional().default(null),
   places: list(120, 40),
   min_experience_years: optNum,
+  /** Qualification needed to apply. */
   education_level: edu,
+  /** Levels a scholarship offers. */
   degree_levels: z
     .array(z.enum(['bachelor', 'master', 'phd', 'postdoc', 'short_course', 'exchange']))
     .max(6)
@@ -224,6 +238,8 @@ export const requirementsSchema = z.object({
   registration_required: z.boolean().nullable().optional().default(null),
   tax_clearance_required: z.boolean().nullable().optional().default(null),
   min_turnover_ugx: optNum,
+  /** Turnover stated in another currency, as written (e.g. "USD 500,000"). */
+  min_turnover_text: optStr(60),
   min_years_in_operation: optNum,
   min_past_contracts: optNum,
   procurement_categories: z

@@ -1,6 +1,8 @@
 import type { OpportunityCategory } from '../../../../shared/constants';
 import { clean, htmlToText } from '../../../lib/sanitize';
 import { FetchError, isPublicHttpUrl, safeFetch } from '../../../lib/url';
+import { displayName, findPlaces, isKnownCountry, placesFromField } from '../../../../shared/countries';
+import type { Requirements } from '../../../../shared/schemas';
 import { extractRequirements } from '../extract';
 import { parseDate } from '../normalize';
 import type { Connector, NormalizedItem } from '../types';
@@ -25,6 +27,30 @@ const parseJson = (text: string, name: string) => {
     throw new FetchError(`${name} returned invalid JSON`, undefined, true);
   }
 };
+
+/** The country a free-text location names ("Nairobi, Kenya" → Kenya), or null when it names none or several. */
+export function countryFromLocation(loc: string | null | undefined): string | null {
+  const names = new Set(
+    findPlaces(loc ?? '')
+      .map((h) => h.place)
+      .filter(isKnownCountry),
+  );
+  return names.size === 1 ? [...names][0] : null;
+}
+/** Lever gives ISO codes ("KE"). */
+function countryFromCode(code: unknown): string | null {
+  const c = clean(code, 80);
+  if (!/^[A-Z]{2}$/.test(c)) return c ? displayName(c) : null;
+  const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(c);
+  return name && isKnownCountry(name) ? displayName(name) : null;
+}
+
+/** "Remote, Kenya" on an employer's site means the person must be in Kenya. */
+const withRemotePlaces = (r: Partial<Requirements>, remote: boolean, loc: string): Partial<Requirements> => ({
+  ...r,
+  applicant_type: 'individual',
+  work_countries: r.work_countries?.length ? r.work_countries : remote ? placesFromField(loc) : [],
+});
 
 /* ============ Remotive (aggregator) ============ */
 export function mapRemotive(j: any, allowedLocations: string[]): NormalizedItem | null {
@@ -63,9 +89,11 @@ export function mapRemotive(j: any, allowedLocations: string[]): NormalizedItem 
       candidate_required_location: clean(j.candidate_required_location, 150),
     },
     requirements: {
-      ...extractRequirements(description, { category }),
+      ...extractRequirements(description, { category, title }),
       applicant_type: 'individual',
       employment_type: clean(j.job_type, 40),
+      // Remotive states where candidates must be; the description rarely repeats it.
+      work_countries: placesFromField(j.candidate_required_location),
     },
     requirements_source: 'heuristic',
   };
@@ -108,6 +136,8 @@ export function mapLever(p: any, employer: string): NormalizedItem | null {
   const title = clean(p.text, 300);
   const category = jobCategory(title, p.categories?.commitment);
   const wp = String(p.workplaceType ?? '').toLowerCase();
+  const loc = clean(p.categories?.location, 200);
+  const country = countryFromCode(p.country) ?? countryFromLocation(loc);
   const remote =
     wp === 'remote'
       ? 'remote'
@@ -122,8 +152,8 @@ export function mapLever(p: any, employer: string): NormalizedItem | null {
     title,
     organization: employer,
     description: htmlToText(description),
-    country: clean(p.country, 80) || null,
-    countries: p.country ? [clean(p.country, 80)] : [],
+    country,
+    countries: country ? [country] : [],
     location: clean(p.categories?.location, 200) || null,
     remote,
     source_url: p.hostedUrl,
@@ -141,7 +171,11 @@ export function mapLever(p: any, employer: string): NormalizedItem | null {
       team: clean(p.categories?.team, 100),
       ats: 'lever',
     },
-    requirements: { ...extractRequirements(description, { category }), applicant_type: 'individual' },
+    requirements: withRemotePlaces(
+      extractRequirements(description, { category, title }),
+      remote === 'remote',
+      loc,
+    ),
     requirements_source: 'heuristic',
   };
 }
@@ -170,28 +204,31 @@ export function mapGreenhouse(p: any, employer: string): NormalizedItem | null {
   const title = clean(p.title, 300);
   const category = jobCategory(title);
   const loc = clean(p.location?.name, 200);
+  const country = countryFromLocation(loc);
+  const remote = /\bremote\b|\bhome[- ]based\b/i.test(loc);
   return {
     external_id: String(p.id),
     category,
     title,
     organization: employer,
     description,
-    country: null,
-    countries: [],
+    country,
+    countries: country ? [country] : [],
     location: loc || null,
-    remote: /remote/i.test(loc) ? 'remote' : 'unknown',
+    remote: remote ? 'remote' : loc ? 'onsite' : 'unknown',
     source_url: p.absolute_url,
     application_url: p.absolute_url,
     official_url: p.absolute_url,
-    reference_no: p.requisition_id ? clean(p.requisition_id, 80) : null,
+    // One requisition is often posted once per country, so it does not identify a single listing.
+    reference_no: null,
     published_at: parseDate(p.first_published ?? p.updated_at),
     deadline_at: null,
     deadline_tz: null,
     deadline_note: 'Open until filled (no deadline published).',
     status_hint: 'open',
     verification: 'verified_ats',
-    meta: { ats: 'greenhouse' },
-    requirements: { ...extractRequirements(description, { category }), applicant_type: 'individual' },
+    meta: { ats: 'greenhouse', requisition_id: p.requisition_id ? clean(p.requisition_id, 80) : null },
+    requirements: withRemotePlaces(extractRequirements(description, { category, title }), remote, loc),
     requirements_source: 'heuristic',
   };
 }
@@ -204,6 +241,8 @@ export const greenhouseConnector: Connector = {
       throw new FetchError('Greenhouse source needs config.board (board token)', undefined, false);
     const res = await safeFetch(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`, {
       fetcher: ctx.fetcher,
+      timeoutMs: 45000,
+      maxBytes: 12_000_000,
     });
     const j = parseJson(res.text, 'Greenhouse');
     if (!Array.isArray(j?.jobs))
@@ -259,7 +298,7 @@ export function mapReliefWeb(r: any): NormalizedItem | null {
         : [],
       attribution: 'Listing via ReliefWeb (UN OCHA).',
     },
-    requirements: { ...extractRequirements(description, { category }), applicant_type: 'individual' },
+    requirements: { ...extractRequirements(description, { category, title }), applicant_type: 'individual' },
     requirements_source: 'heuristic',
   };
 }

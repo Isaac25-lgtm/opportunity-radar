@@ -14,7 +14,9 @@ import { CV_TEMPLATES } from '../../shared/constants';
 import { requireUser } from '../lib/auth';
 import { badRequest, body, conflict, notFound } from '../lib/http';
 import { aiProvider } from '../lib/providers';
+import { returnAiRequest, takeAiRequest } from '../lib/aiBudget';
 import { rateLimit } from '../lib/security';
+import { parseCvText } from '../../shared/cvParser';
 import { incrementUsage, requireFeature, requireWithin, userPlan } from '../lib/store';
 import { newId, nowIso, parseJson } from '../lib/util';
 import { analyzeForOpportunity, draftCoverLetter, tailoredCopy } from '../domain/tailor';
@@ -159,7 +161,12 @@ cvRoutes.post('/parse', async (c) => {
     c,
     z.object({ text: z.string().min(30, 'Not enough text was found in the document.').max(80000) }),
   );
-  const result = await aiProvider(c.env).extractCv(text);
+  const ai = aiProvider(c.env);
+  if (!ai.enabled) return c.json(await ai.extractCv(text));
+  // AI reading counts against the plan; without any left, the built-in reader does the work.
+  if (!(await takeAiRequest(c.env, u.id, await userPlan(c.env, u.id)))) return c.json(parseCvText(text));
+  const result = await ai.extractCv(text);
+  if (result.method !== 'ai') await returnAiRequest(c.env, u.id);
   return c.json(result);
 });
 
@@ -364,7 +371,12 @@ coverLetterRoutes.post('/draft', async (c) => {
   const cv = cvDataSchema.parse(parseJson(cvRow.data, {}));
   const ai = aiProvider(c.env);
   if (ai.enabled) await rateLimit(c, 'cover-letter-ai', 20, 3600, u.id);
-  const text = (ai.enabled ? await ai.coverLetter(cv, opp) : null) ?? draftCoverLetter(cv, opp);
+  let written: string | null = null;
+  if (ai.enabled && (await takeAiRequest(c.env, u.id, plan))) {
+    written = await ai.coverLetter(cv, opp);
+    if (!written) await returnAiRequest(c.env, u.id);
+  }
+  const text = written ?? draftCoverLetter(cv, opp);
   const id = newId('cl');
   const ts = nowIso();
   await c.env.DB.prepare(

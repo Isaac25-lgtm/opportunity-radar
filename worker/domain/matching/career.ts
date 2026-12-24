@@ -1,9 +1,12 @@
 import { EDUCATION_LABELS, educationRank, type EducationLevel } from '../../../shared/constants';
 import type { CareerProfile } from '../../../shared/schemas';
 import { guessEducationLevel } from '../../../shared/cv';
+import { placesFromField } from '../../../shared/countries';
 import {
   Evidence,
   canonicalCountry,
+  checkExcluded,
+  checkWorkLocation,
   containsTerm,
   countryEligibility,
   deadlinePassed,
@@ -61,6 +64,19 @@ export function matchCareer(
         ev.miss(`Confirm that ${nationality} applicants are covered by: ${r.eligible_countries.join(', ')}.`);
     }
   }
+
+  checkExcluded(ev, r.excluded_countries, nationality, 'nationality');
+
+  // Older listings carry the source's location rule only in their details.
+  const workPlaces = r.work_countries.length
+    ? r.work_countries
+    : placesFromField(o.meta?.candidate_required_location);
+  checkWorkLocation(
+    ev,
+    { ...r, work_countries: workPlaces },
+    [p.country, ...p.work_authorisation],
+    nationality,
+  );
 
   const edu = highestEducation(p);
   if (r.education_level) {
@@ -169,12 +185,14 @@ export function matchCareer(
 
   // Location / work mode
   const oppCountry = canonicalCountry(o.country);
-  const excluded = p.excluded_locations.some(
-    (x) =>
-      (oppCountry && canonicalCountry(x) === oppCountry) || (o.location && containsTerm(norm(o.location), x)),
-  );
+  const isExcluded = (place: string) => p.excluded_locations.some((x) => placeCovers(x, place));
+  const excluded =
+    (!!oppCountry && isExcluded(oppCountry)) ||
+    // A remote job tied only to places the person ruled out is in those places too.
+    (workPlaces.length > 0 && workPlaces.every(isExcluded)) ||
+    p.excluded_locations.some((x) => o.location && containsTerm(norm(o.location), x));
   if (excluded) {
-    ev.reason('Location', `${o.location || o.country} is in your excluded locations.`);
+    ev.conflict(`${workPlaces.join(', ') || o.location || o.country} is in your excluded locations.`);
     ev.component('location', w.location, 0);
   } else if (o.remote === 'remote') {
     const wantsRemote = !p.work_modes.length || p.work_modes.includes('remote');
@@ -192,7 +210,17 @@ export function matchCareer(
     if (v === 1) ev.reason('Location', `Based in ${o.country}, which matches your location preferences.`);
     if (p.work_modes.length === 1 && p.work_modes[0] === 'remote')
       ev.reason('Work mode', 'On-site role; you prefer remote work.');
+    // Working in another country usually needs permission, which the notice rarely spells out.
+    const mayWork = [p.country, nationality, ...p.work_authorisation].filter(Boolean);
+    if (!workPlaces.length && mayWork.length && !mayWork.some((c) => placeCovers(c, oppCountry)))
+      ev.miss(
+        `Confirm you may work in ${o.country}${r.visa_sponsorship ? ' (visa sponsorship is mentioned)' : ''}.`,
+      );
   } else ev.component('location', w.location, null);
+
+  const employer = norm(o.organization);
+  const blocked = p.excluded_employers.find((x) => norm(x) && containsTerm(employer, x));
+  if (blocked) ev.conflict(`${o.organization} is an employer you asked us to leave out.`);
 
   // Employment type
   const wantType = p.employment_types;

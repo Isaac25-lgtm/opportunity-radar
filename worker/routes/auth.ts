@@ -24,12 +24,21 @@ authRoutes.post('/signup', async (c) => {
   const id = newId('usr');
   const ts = nowIso();
   const role = isBootstrapAdmin(c.env, input.email) ? 'admin' : 'user';
-  await c.env.DB.batch([
+  const passwordHash = await hashPassword(input.password);
+  const create = c.env.DB.batch([
     c.env.DB.prepare(
       'INSERT INTO users (id, email, password_hash, name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).bind(id, input.email, await hashPassword(input.password), input.name, role, ts, ts),
+    ).bind(id, input.email, passwordHash, input.name, role, ts, ts),
     c.env.DB.prepare('INSERT INTO notification_prefs (user_id, updated_at) VALUES (?, ?)').bind(id, ts),
   ]);
+  try {
+    await create;
+  } catch (e) {
+    // Two sign-ups with the same address at the same moment: the second gets the normal answer.
+    if (/UNIQUE/i.test(String(e)))
+      throw conflict('An account with this email already exists. Sign in instead.');
+    throw e;
+  }
   await audit(c.env, id, 'user.signup', 'user', id, { role });
   await createSession(c, id);
   return c.json({ ok: true }, 201);
@@ -139,6 +148,13 @@ authRoutes.post('/change-password', async (c) => {
 authRoutes.post('/forgot', async (c) => {
   await rateLimit(c, 'forgot', 5, 3600);
   const { email } = await body(c, z.object({ email: z.string().trim().toLowerCase().email().max(200) }));
+  // Never say "a link has been sent" when no email can be. The answer is the same for every address.
+  if (isProduction(c.env) && !emailProvider(c.env).configured)
+    throw new HttpError(
+      503,
+      'email_unavailable',
+      'Reset links by email are not available yet. Use the Contact page from the email address on your account and we will help you get back in.',
+    );
   const u = await c.env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'")
     .bind(email)
     .first<{ id: string }>();

@@ -60,7 +60,7 @@ export default function Notifications() {
                 />
                 <div className="min-w-0">
                   <p className={cx('text-[15px]', !n.read_at && 'font-semibold')}>{n.title}</p>
-                  <p className="text-sm text-ink-500">{n.body}</p>
+                  <p className="whitespace-pre-line break-words text-sm text-ink-500">{n.body}</p>
                   <p className="mt-1 text-xs text-ink-400">{relTime(n.created_at)}</p>
                 </div>
               </button>

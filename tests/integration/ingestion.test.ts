@@ -62,6 +62,8 @@ const count = async (sql: string, ...b: unknown[]) =>
 
 beforeAll(async () => {
   env = await createEnv();
+  // These tests are about the pipeline, using the first three sources; the others have their own tests.
+  await env.DB.prepare("UPDATE sources SET enabled = 0 WHERE connector IN ('ocds', 'greenhouse')").run();
 });
 afterAll(async () => env.__dispose());
 

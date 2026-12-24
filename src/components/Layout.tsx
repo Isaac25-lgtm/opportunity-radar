@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Radar,
+  SearchCheck,
   Settings,
   Shield,
   User,
@@ -256,6 +257,7 @@ export function PublicLayout() {
 const APP_NAV = [
   { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/app/opportunities', label: 'Opportunities', icon: Radar },
+  { to: '/app/check', label: 'Check a notice', icon: SearchCheck },
   { to: '/app/cvs', label: 'CVs', icon: FileText },
   { to: '/app/tracker', label: 'Tracker', icon: ListChecks },
   { to: '/app/profiles', label: 'Profiles', icon: User },

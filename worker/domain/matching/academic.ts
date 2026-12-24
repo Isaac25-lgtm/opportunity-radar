@@ -3,6 +3,7 @@ import type { AcademicProfile } from '../../../shared/schemas';
 import {
   Evidence,
   canonicalCountry,
+  checkExcluded,
   containsTerm,
   countryEligibility,
   deadlinePassed,
@@ -87,6 +88,8 @@ export function matchAcademic(
     }
   }
 
+  checkExcluded(ev, r.excluded_countries, p.nationality, 'nationality');
+
   // Level: does the opportunity offer the level the user targets, and do they hold the prerequisite?
   const lvl = academicLevel(p);
   if (lvl) ev.fact(`Current level: ${EDUCATION_LABELS[lvl]}`);
@@ -107,14 +110,17 @@ export function matchAcademic(
         );
     } else ev.component('level', w.level, null);
 
-    const prereqs = r.degree_levels.map((l) => PREREQ[l]).filter(Boolean) as EducationLevel[];
+    // What is normally needed is only a prompt. The notice's own entry rule, when stated, decides below.
+    const prereqs = r.education_level
+      ? []
+      : (r.degree_levels.map((l) => PREREQ[l]).filter(Boolean) as EducationLevel[]);
     if (prereqs.length) {
       const easiest = prereqs.reduce((a, b) => (educationRank(a) <= educationRank(b) ? a : b));
       if (lvl === null)
         ev.miss(`Add your highest qualification (entry normally needs ${EDUCATION_LABELS[easiest]}).`);
       else if (educationRank(lvl) < educationRank(easiest))
-        ev.disqualify(
-          `Entry normally requires ${EDUCATION_LABELS[easiest]}; your profile shows ${EDUCATION_LABELS[lvl]}.`,
+        ev.miss(
+          `Entry normally needs ${EDUCATION_LABELS[easiest]}; your profile shows ${EDUCATION_LABELS[lvl]}. Check whether the notice accepts you.`,
         );
     }
   } else ev.component('level', w.level, p.target_levels.length ? 0.5 : null);
@@ -122,10 +128,16 @@ export function matchAcademic(
   if (r.education_level) {
     ev.req(`Minimum qualification: ${EDUCATION_LABELS[r.education_level]}`);
     if (lvl === null) ev.miss(`Confirm you hold ${EDUCATION_LABELS[r.education_level]}.`);
-    else if (educationRank(lvl) < educationRank(r.education_level))
-      ev.disqualify(
-        `Requires ${EDUCATION_LABELS[r.education_level]}; your profile shows ${EDUCATION_LABELS[lvl]}.`,
-      );
+    else if (educationRank(lvl) < educationRank(r.education_level)) {
+      if (p.expected_level && educationRank(p.expected_level) >= educationRank(r.education_level))
+        ev.miss(
+          `Requires ${EDUCATION_LABELS[r.education_level]}, which you expect${p.expected_date ? ` in ${p.expected_date}` : ' soon'}. Ask whether they accept a completion letter and transcript before the final certificate.`,
+        );
+      else
+        ev.disqualify(
+          `Requires ${EDUCATION_LABELS[r.education_level]}; your profile shows ${EDUCATION_LABELS[lvl]}.`,
+        );
+    } else ev.reason('Entry requirement', `Your ${EDUCATION_LABELS[lvl]} meets the stated requirement.`);
   }
 
   // Academic standing
@@ -200,7 +212,7 @@ export function matchAcademic(
     else if (r.funding === 'partial') {
       const ok = p.funding_need !== 'full' || p.accepts_partial;
       ev.component('funding', w.funding, ok ? 0.7 : 0.1);
-      if (!ok) ev.reason('Funding', 'Partially funded; you indicated you need full funding.');
+      if (!ok) ev.conflict('Partially funded, and you asked for full funding only.');
     } else ev.component('funding', w.funding, null);
     if (r.funding === 'full') ev.reason('Funding', 'Stated as fully funded.');
   } else ev.component('funding', w.funding, null);

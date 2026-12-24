@@ -129,6 +129,7 @@ billingRoutes.post('/checkout', async (c) => {
 /** Browser return: never trusted by itself — we query the provider server-side before changing anything. */
 billingRoutes.post('/verify', async (c) => {
   const u = requireUser(c);
+  await rateLimit(c, 'payment-verify', 60, 3600, u.id);
   const input = await body(
     c,
     z.object({

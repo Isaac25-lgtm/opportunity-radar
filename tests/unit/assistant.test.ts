@@ -30,6 +30,7 @@ describe('Ask Opportunity Radar AI: page suggestions', () => {
     ['/app/cvs', 'How do I create a new CV?'],
     ['/app/cvs/import', 'Which file types can I upload?'],
     ['/app/cover-letters/cl_1', 'How do I improve this cover letter?'],
+    ['/app/check', 'What can I check here?'],
     ['/app/documents', 'Which documents should I store here?'],
     ['/app/notifications', 'How do alerts work?'],
     ['/app/settings', 'How do I delete my account?'],

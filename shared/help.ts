@@ -42,7 +42,11 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
     [
       [
         'What does “You qualify” mean?',
-        'Based on what you told us in your profile, you meet every requirement the notice states. It is not a guarantee, so always read the official notice before you apply.',
+        'Our team has checked the notice’s requirements and, based on your profile, you meet them all. Most notices are read automatically, so you will more often see “You may qualify”: nothing we found rules you out, but check the official notice before you apply.',
+      ],
+      [
+        'Can you check an opportunity I found elsewhere?',
+        'Yes. Open “Check a notice”, paste the text or choose the PDF, and we show whether you can apply, what is unclear, the closing time and how well it fits. It is private: we do not save the notice.',
       ],
       [
         'Why is a score blank?',

@@ -11,6 +11,7 @@ import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { oauthRoutes } from './routes/oauth';
 import { assistantRoutes } from './routes/assistant';
+import { checkRoutes } from './routes/check';
 import { billingRoutes } from './routes/billing';
 import { coverLetterRoutes, cvRoutes } from './routes/cvs';
 import { documentRoutes } from './routes/documents';
@@ -25,7 +26,15 @@ import {
   recoverStaleRuns,
   expireOpportunities,
 } from './domain/ingestion/pipeline';
-import { processDigests, processMatchAlerts, processReminders, sendDeliveries } from './domain/alerts';
+import {
+  processDigests,
+  processMatchAlerts,
+  processReminders,
+  queueNoticeEmails,
+  sendDeliveries,
+  tidyUp,
+} from './domain/alerts';
+import { rereadStored } from './domain/ingestion/reread';
 import { expireStalePayments } from './domain/payments/service';
 
 export const app = new Hono<AppEnv>().basePath('/api');
@@ -97,6 +106,7 @@ app.route('/auth', authRoutes);
 app.route('/auth', accountRoutes);
 app.route('/auth', oauthRoutes);
 app.route('/assistant', assistantRoutes);
+app.route('/check', checkRoutes);
 app.route('/profiles', profileRoutes);
 app.route('/documents', documentRoutes);
 app.route('/cvs', cvRoutes);
@@ -137,10 +147,13 @@ export async function tick(env: Env, now = new Date()) {
     ['schedule', () => maybeStartScheduledRun(env, now)],
     ['drain', () => drainTasks(env, { now })],
     ['expire', () => expireOpportunities(env, now)],
+    ['reread', () => rereadStored(env, now)],
     ['alerts', () => processMatchAlerts(env, now)],
     ['reminders', () => processReminders(env, now)],
     ['digests', () => processDigests(env, now)],
+    ['queue_emails', () => queueNoticeEmails(env, now)],
     ['deliveries', () => sendDeliveries(env, now)],
+    ['tidy', () => tidyUp(env, now)],
     ['payments', () => expireStalePayments(env, now)],
   ];
   const out: Record<string, unknown> = {};

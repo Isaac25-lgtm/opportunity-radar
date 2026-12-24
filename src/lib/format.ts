@@ -40,23 +40,24 @@ export function relTime(iso: string | null | undefined): string {
   return fmtDate(iso);
 }
 
-export function daysUntil(iso: string | null | undefined): number | null {
-  if (!iso) return null;
-  const d = new Date(iso).getTime();
-  if (Number.isNaN(d)) return null;
-  return Math.ceil((d - Date.now()) / 86400000);
-}
-
-export function deadlineLabel(iso: string | null | undefined): {
+/** How long is left, in the units that matter: minutes and hours on the last days, then days. */
+export function deadlineLabel(
+  iso: string | null | undefined,
+  now = Date.now(),
+): {
   text: string;
   tone: 'bad' | 'warn' | 'ok' | 'muted';
 } {
-  const d = daysUntil(iso);
-  if (d === null) return { text: 'No deadline published', tone: 'muted' };
-  if (d < 0) return { text: `Closed ${fmtDate(iso)}`, tone: 'muted' };
-  if (d === 0) return { text: 'Closes today', tone: 'bad' };
-  if (d <= 3) return { text: `Closes in ${d} day${d === 1 ? '' : 's'}`, tone: 'bad' };
-  if (d <= 14) return { text: `Closes in ${d} days`, tone: 'warn' };
+  const at = iso ? new Date(iso).getTime() : NaN;
+  if (Number.isNaN(at)) return { text: 'No deadline published', tone: 'muted' };
+  const min = Math.floor((at - now) / 60000);
+  const n = (v: number, unit: string) => `${v} ${unit}${v === 1 ? '' : 's'}`;
+  if (min < 0) return { text: `Closed ${fmtDate(iso)}`, tone: 'muted' };
+  if (min < 60) return { text: `Closes in ${n(Math.max(1, min), 'minute')}`, tone: 'bad' };
+  if (min < 48 * 60) return { text: `Closes in ${n(Math.floor(min / 60), 'hour')}`, tone: 'bad' };
+  const days = Math.floor(min / 1440);
+  if (days <= 3) return { text: `Closes in ${n(days, 'day')}`, tone: 'bad' };
+  if (days <= 14) return { text: `Closes in ${n(days, 'day')}`, tone: 'warn' };
   return { text: `Closes ${fmtDate(iso)}`, tone: 'ok' };
 }
 

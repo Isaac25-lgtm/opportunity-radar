@@ -24,6 +24,7 @@ const NotFound = p(() => import('./pages/public/NotFound'));
 const MockCheckout = p(() => import('./pages/public/MockCheckout'));
 
 const Dashboard = p(() => import('./pages/app/Dashboard'));
+const Check = p(() => import('./pages/app/Check'));
 const Onboarding = p(() => import('./pages/app/Onboarding'));
 const Profiles = p(() => import('./pages/app/Profiles'));
 const ProfileEditor = p(() => import('./pages/app/ProfileEditor'));
@@ -122,6 +123,7 @@ export default function App() {
               <Route path="opportunities/:id" element={<OpportunityDetail />} />
               <Route path="saved" element={<Saved />} />
               <Route path="tracker" element={<Tracker />} />
+              <Route path="check" element={<Check />} />
               <Route path="cvs" element={<CvList />} />
               <Route path="cvs/import" element={<CvImport />} />
               <Route path="cover-letters/:id" element={<CoverLetter />} />

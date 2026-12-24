@@ -100,7 +100,12 @@ export const worldBankConnector: Connector = {
     const rows = Math.min(100, Math.max(5, Number(config.rows) || 50));
     const items: NormalizedItem[] = [];
     let skipped = 0;
-    for (const country of countries.slice(0, 10)) {
+    const pages = worldwide ? Math.min(5, Math.max(1, Number(config.pages) || 1)) : 1;
+    const requests = countries
+      .slice(0, 10)
+      .flatMap((c) => Array.from({ length: pages }, (_, i) => [c, i] as const));
+    const seen = new Set<string>();
+    for (const [country, page] of requests) {
       const qs = new URLSearchParams({
         format: 'json',
         rows: String(rows),
@@ -109,6 +114,7 @@ export const worldBankConnector: Connector = {
         order: 'desc',
       });
       if (country) qs.set('project_ctry_name_exact', country);
+      if (page) qs.set('os', String(page * rows));
       const res = await safeFetch(`https://search.worldbank.org/api/v2/procnotices?${qs}`, {
         fetcher: ctx.fetcher,
         timeoutMs: 25000,
@@ -123,8 +129,11 @@ export const worldBankConnector: Connector = {
         throw new FetchError('World Bank API: unexpected response shape', res.status, false);
       for (const n of j.procnotices) {
         const item = mapWorldBankNotice(n);
-        if (item) items.push(item);
-        else skipped++;
+        if (item && seen.has(item.external_id)) continue;
+        if (item) {
+          seen.add(item.external_id);
+          items.push(item);
+        } else skipped++;
       }
     }
     return { items, complete: false, skipped };

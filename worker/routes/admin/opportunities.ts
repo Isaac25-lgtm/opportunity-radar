@@ -264,13 +264,19 @@ opportunityAdminRoutes.post('/opportunities/:id/moderate', async (c) => {
   const ts = nowIso();
   const updates: Record<string, string> = {
     verify: "verification = 'admin_verified', verified_by = ?, verified_at = ?, last_checked_at = ?",
-    approve: "moderation = 'approved'",
+    // Approving or reopening makes it news again, so matching members are told (once each).
+    approve: "alert_at = CASE WHEN moderation = 'approved' THEN alert_at ELSE ? END, moderation = 'approved'",
     reject: "moderation = 'rejected'",
     expire: "status = 'expired'",
     cancel: "status = 'cancelled'",
-    reopen: "status = 'open'",
+    reopen: "alert_at = CASE WHEN status = 'open' THEN alert_at ELSE ? END, status = 'open'",
   };
-  const binds = input.action === 'verify' ? [admin.id, ts, ts] : [];
+  const binds =
+    input.action === 'verify'
+      ? [admin.id, ts, ts]
+      : input.action === 'approve' || input.action === 'reopen'
+        ? [ts]
+        : [];
   await c.env.DB.batch([
     c.env.DB.prepare(`UPDATE opportunities SET ${updates[input.action]}, updated_at = ? WHERE id = ?`).bind(
       ...binds,

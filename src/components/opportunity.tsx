@@ -64,9 +64,13 @@ export type OppSummary = {
     eligibility: Eligibility;
     confidence?: string;
     top_reason?: string | null;
+    /** Why the person cannot or would not apply, when there is a reason. */
+    blocker?: string | null;
     missing_count?: number;
     profile_type?: string;
   } | null;
+  /** Announced, but not accepting applications yet. */
+  upcoming?: boolean;
   upgrade_plan?: string;
   user_state?: 'saved' | 'dismissed' | null;
 };
@@ -195,6 +199,7 @@ export function OpportunityCard({
           <CategoryChip category={o.category} />
           <VerificationBadge state={o.display_state} />
           {o.match && <EligibilityBadge value={o.match.eligibility} />}
+          {o.upcoming && <span className="chip bg-warn-50 text-warn-700">Not open yet</span>}
           {o.is_demo && <span className="chip bg-warn-500 text-white">DEMO DATA</span>}
         </div>
         <h3 className="text-[17px] font-semibold leading-snug text-ink">
@@ -225,10 +230,14 @@ export function OpportunityCard({
             Matching requires the {o.upgrade_plan} plan
           </Link>
         )}
-        {o.match?.top_reason && (
-          <p className="mt-2 line-clamp-2 text-sm text-ink-600">{o.match.top_reason}</p>
+        {o.match?.blocker ? (
+          <p className="mt-2 line-clamp-2 text-sm font-medium text-bad-700">{o.match.blocker}</p>
+        ) : (
+          o.match?.top_reason && (
+            <p className="mt-2 line-clamp-2 text-sm text-ink-600">{o.match.top_reason}</p>
+          )
         )}
-        {!o.match?.top_reason && o.summary && (
+        {!o.match?.blocker && !o.match?.top_reason && o.summary && (
           <p className="mt-2 line-clamp-2 text-sm text-ink-500">{o.summary}</p>
         )}
         <p className="mt-2 text-xs text-ink-400">
@@ -278,6 +287,7 @@ export type MatchResult = {
   reasons: Array<{ label: string; detail: string }>;
   missing: string[];
   disqualifiers: string[];
+  conflicts?: string[];
   facts_used: string[];
   requirements_used: string[];
   next_action: string;
@@ -325,6 +335,13 @@ export function MatchPanel({ m }: { m: MatchResult }) {
       {m.disqualifiers.length > 0 && (
         <Section title="Why you may not be able to apply" tone="bad">
           {m.disqualifiers.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </Section>
+      )}
+      {!!m.conflicts?.length && (
+        <Section title="Outside what you asked for" tone="warn">
+          {m.conflicts.map((d) => (
             <li key={d}>{d}</li>
           ))}
         </Section>

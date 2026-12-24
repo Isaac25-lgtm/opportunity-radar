@@ -304,8 +304,10 @@ const GROUPS: Array<[string[], (c: string) => boolean]> = [
   [['mena', 'middle east and north africa'], (c) => inRegions(c, ['ME']) || (inRegions(c, ['NAF']) && c !== 'sudan')],
   [['middle east'], (c) => inRegions(c, ['ME']) || c === 'egypt'],
   [['asia'], (c) => inRegions(c, ['AS', 'ME'])],
-  [['asia-pacific', 'asia pacific'], (c) => inRegions(c, ['AS', 'ME', 'OC'])],
-  [['latin america', 'latin america and the caribbean', 'lac'], (c) => inRegions(c, ['LAM', 'CAR'])],
+  [['asia-pacific', 'asia pacific', 'apac'], (c) => inRegions(c, ['AS', 'ME', 'OC'])],
+  [['emea'], (c) => inRegions(c, ['EUR', 'ME', ...AFRICA_REGIONS])],
+  [['uk and eu', 'eu and uk'], (c) => EU.includes(c) || c === 'united kingdom'],
+  [['latin america', 'latin america and the caribbean', 'latam', 'lac'], (c) => inRegions(c, ['LAM', 'CAR'])],
   [['caribbean'], (c) => inRegions(c, ['CAR'])],
   [['north america', 'northern america'], (c) => inRegions(c, ['NAM'])],
   [['americas', 'the americas'], (c) => inRegions(c, ['NAM', 'LAM', 'CAR'])],
@@ -467,4 +469,147 @@ export function countryNamesIn(region: string): string[] | null {
   for (const display of worldCountryNames())
     if (covered(canonicalCountry(display))) names.add(display.toLowerCase());
   return [...names];
+}
+
+/* ------------------------------------------------------------------ Reading places out of text */
+
+/** Adjectives and spellings notices use for groups ("African nationals", "EU citizens"). */
+const GROUP_WORDS: Record<string, string> = {
+  african: 'Africa',
+  africa: 'Africa',
+  'pan-african': 'Africa',
+  'sub-saharan african': 'Sub-Saharan Africa',
+  'sub-saharan africa': 'Sub-Saharan Africa',
+  'east african': 'East Africa',
+  'eastern african': 'East Africa',
+  'east africa': 'East Africa',
+  'east african community': 'East African Community',
+  'eac partner states': 'East African Community',
+  eac: 'East African Community',
+  'west african': 'West Africa',
+  'west africa': 'West Africa',
+  ecowas: 'ECOWAS',
+  'southern african': 'Southern Africa',
+  'southern africa': 'Southern Africa',
+  sadc: 'SADC',
+  'central african': 'Central Africa',
+  'central africa': 'Central Africa',
+  'north african': 'North Africa',
+  'north africa': 'North Africa',
+  'horn of africa': 'Horn of Africa',
+  commonwealth: 'Commonwealth',
+  'european union': 'European Union',
+  eu: 'European Union',
+  european: 'Europe',
+  europe: 'Europe',
+  emea: 'EMEA',
+  apac: 'APAC',
+  asian: 'Asia',
+  asia: 'Asia',
+  'asia-pacific': 'Asia-Pacific',
+  'middle eastern': 'Middle East',
+  'middle east': 'Middle East',
+  mena: 'MENA',
+  'latin american': 'Latin America',
+  'latin america': 'Latin America',
+  latam: 'Latin America',
+  caribbean: 'Caribbean',
+  'north america': 'North America',
+  'north american': 'North America',
+  americas: 'Americas',
+  oceania: 'Oceania',
+  pacific: 'Oceania',
+  // Recognised as restrictions, but membership cannot be decided from the name alone.
+  'developing countries': 'Developing countries',
+  'developing country': 'Developing countries',
+  'low- and middle-income countries': 'Low- and middle-income countries',
+  'low and middle income countries': 'Low- and middle-income countries',
+  'least developed countries': 'Least developed countries',
+  'global south': 'Global South',
+  oda: 'ODA-eligible countries',
+  'oda-eligible': 'ODA-eligible countries',
+  congolese: 'Congolese',
+};
+
+const DISPLAY = new Map(worldCountryNames().map((n) => [canonicalCountry(n), n]));
+/** A country's usual written form, or the text unchanged when it is not a known country. */
+export const displayName = (c: string) => DISPLAY.get(canonicalCountry(c)) ?? c;
+
+const PLACE_WORDS = new Map<string, string>();
+for (const [k, v] of Object.entries(GROUP_WORDS)) PLACE_WORDS.set(norm(k), v);
+for (const [k, c] of BY_KEY) PLACE_WORDS.set(k, DISPLAY.get(c) ?? c);
+// Short codes are ordinary words in lower case ("open to us"), so they must be written in capitals.
+const SHORT_CODE = new Set([
+  'us',
+  'uk',
+  'eu',
+  'ug',
+  'uae',
+  'drc',
+  'eac',
+  'oda',
+  'usa',
+  'lac',
+  'ssa',
+  'emea',
+  'apac',
+]);
+const PLACE_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}])(${[...PLACE_WORDS.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'))
+    .join('|')})(?![\\p{L}\\p{N}])`,
+  'giu',
+);
+
+export type PlaceHit = { place: string; start: number; end: number };
+
+/**
+ * Countries, nationalities and groups named in a text, longest name first, so "South African" is South
+ * Africa and never Africa.
+ */
+export function findPlaces(text: string): PlaceHit[] {
+  // One output character per input character, so positions stay valid.
+  const flat = Array.from(text, (ch) => {
+    const n = ch.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'");
+    return n.length === ch.length ? n : ch;
+  }).join('');
+  const out: PlaceHit[] = [];
+  for (const m of flat.matchAll(PLACE_RE)) {
+    const key = norm(m[1]);
+    if (SHORT_CODE.has(key) && m[1] !== m[1].toUpperCase()) continue;
+    const place = PLACE_WORDS.get(key);
+    if (place) out.push({ place, start: m.index, end: m.index + m[1].length });
+  }
+  return out;
+}
+
+/**
+ * A source's location field such as "USA Only", "Europe, Israel" or "Worldwide", as places a worker must be
+ * in. Worldwide (or nothing stated) is an empty list. Text we do not recognise is kept, so eligibility
+ * becomes "check this" instead of a silent yes.
+ */
+export function placesFromField(value: string | null | undefined): string[] {
+  const v = (value ?? '').trim();
+  if (!v || /\b(worldwide|anywhere|global|any country|all countries)\b/i.test(v)) return [];
+  const out = new Set<string>();
+  for (const group of v.split(/[;|]/)) {
+    const known: string[] = [];
+    const other: string[] = [];
+    for (const part of group.split(/[,/]|\s+(?:and|or)\s+|\s&\s/i)) {
+      const p = part
+        .replace(
+          /\b(only|remote|home|based|office|locations?|residents?|candidates?|preferred)\b|[():]/gi,
+          ' ',
+        )
+        .replace(/^[\s–-]+|[\s–-]+$/g, '');
+      if (!p) continue;
+      const hits = findPlaces(/^(us|uk|eu|usa|uae)$/i.test(p) ? p.toUpperCase() : p);
+      if (hits.length) known.push(...hits.map((h) => h.place));
+      else other.push(p.slice(0, 80));
+    }
+    // "Nairobi, Kenya": the country is the rule; the city adds nothing we can check.
+    for (const x of known.length ? known : other) out.add(x);
+  }
+  return [...out];
 }

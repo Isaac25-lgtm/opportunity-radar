@@ -1,5 +1,6 @@
 import type { DisplayState } from '../../shared/constants';
 import { parseJson } from '../lib/util';
+import { isUpcoming } from './matching/common';
 
 export function displayState(
   o: { status: string; verification: string; last_checked_at: string },
@@ -47,6 +48,8 @@ export function publicOpportunity(r: any, staleHours: number, opts: { full?: boo
     deadline_tz: r.deadline_tz,
     deadline_note: r.deadline_note,
     status: r.status,
+    /** Announced but not accepting applications yet. */
+    upcoming: isUpcoming(meta),
     verification: r.verification,
     verified_at: r.verified_at,
     display_state: displayState(r, r.source_automation ?? null, staleHours),

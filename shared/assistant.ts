@@ -169,6 +169,15 @@ export const PAGE_SUGGESTIONS: Array<[RegExp, string[]]> = [
     ],
   ],
   [
+    /^\/app\/check$/,
+    [
+      'What can I check here?',
+      'Is the notice I paste saved?',
+      'Why does it say “You may qualify”?',
+      'What is the difference between basic and AI reading?',
+    ],
+  ],
+  [
     /^\/app\/cvs\/import$/,
     [
       'Which file types can I upload?',

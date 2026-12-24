@@ -245,15 +245,23 @@ describe('academic matching', () => {
     expect(m.eligibility).toBe('not_eligible');
   });
 
-  it('rejects a PhD place when the applicant only holds a bachelor', () => {
+  it('asks when a PhD normally needs a master, and rejects only when the notice says so', () => {
     const m = matchProfile(
       { id: 'a', type: 'academic', data: academic },
       scholarship({ degree_levels: ['phd'] }),
       undefined,
       NOW,
     );
-    expect(m.eligibility).toBe('not_eligible');
-    expect(m.disqualifiers[0]).toMatch(/Master/);
+    expect(m.eligibility).toBe('potential');
+    expect(m.missing.join(' ')).toMatch(/Master/);
+    const stated = matchProfile(
+      { id: 'a', type: 'academic', data: academic },
+      scholarship({ degree_levels: ['phd'], education_level: 'master' }),
+      undefined,
+      NOW,
+    );
+    expect(stated.eligibility).toBe('not_eligible');
+    expect(stated.disqualifiers[0]).toMatch(/Master/);
   });
 });
 
@@ -421,7 +429,7 @@ describe('helpers', () => {
       { id: 3, match: { eligibility: 'potential', score: 80 } },
       { id: 4, match: { eligibility: 'potential', score: 53 } },
       { id: 5, match: { eligibility: 'insufficient', score: 90 } },
-    ] as any;
+    ].map((x) => ({ ...x, match: { ...x.match, conflicts: [] } })) as any;
     // A strong match with one fact to confirm beats a weak eligible one; a near-tie favours eligible.
     expect(rankMatches(items).map((x: any) => x.id)).toEqual([3, 2, 4, 5, 1]);
   });

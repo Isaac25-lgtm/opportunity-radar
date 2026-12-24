@@ -8,6 +8,7 @@ import {
   Lock,
   Plus,
   Radar,
+  SearchCheck,
 } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { APPLICATION_STATUS_LABELS, PROFILE_TYPES } from '../../../shared/constants';
@@ -223,6 +224,14 @@ export default function Dashboard() {
               <p className="mt-2 text-sm text-ink-500">No alerts yet.</p>
             )}
           </div>
+          <Link to="/app/check" className="card flex items-center gap-3 p-5 hover:shadow-paper">
+            <SearchCheck className="h-6 w-6 flex-none text-ink-700" />
+            <div>
+              <p className="font-semibold">Check a notice</p>
+              <p className="text-sm text-ink-500">Found something elsewhere? See if you can apply</p>
+            </div>
+            <ArrowRight className="ml-auto h-5 w-5 flex-none text-ink-400" />
+          </Link>
           <Link to="/app/cvs" className="card flex items-center gap-3 p-5 hover:shadow-paper">
             <FileText className="h-6 w-6 text-ink-700" />
             <div>

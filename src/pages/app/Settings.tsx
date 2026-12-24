@@ -47,7 +47,7 @@ export default function Settings() {
   const [delPw, setDelPw] = useState('');
   useEffect(() => {
     api.get('/notifications/prefs').then((r) => {
-      setPrefs(r.prefs);
+      setPrefs({ ...r.prefs, email_available: r.email_available });
       setAllowed(r.allowed_frequencies);
     });
   }, []);
@@ -132,7 +132,11 @@ export default function Settings() {
           <div className="mt-2 space-y-4">
             <Toggle
               label="Email alerts"
-              description="Sent to your account email."
+              description={
+                prefs.email_available === false
+                  ? 'Email is not switched on yet. Your choice is saved, and alerts appear in the app meanwhile.'
+                  : 'Sent to your account email.'
+              }
               checked={prefs.email_enabled}
               onChange={(v) => setPrefs({ ...prefs, email_enabled: v })}
             />
