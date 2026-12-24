@@ -418,6 +418,37 @@ export function placeCovers(preference: string, country: string): boolean {
   return canonicalCountry(preference) === c;
 }
 
+/** Funders also publish notices for a whole region ("Eastern and Southern Africa"). */
+const NOTICE_REGIONS: Record<string, string[]> = {
+  'western and central africa': ['West Africa', 'Central Africa'],
+  'eastern and southern africa': ['East Africa', 'Southern Africa'],
+  'horn of africa': ['East Africa'],
+  'east asia and pacific': ['Asia', 'Oceania'],
+  'south asia': ['Asia'],
+  'central asia': ['Asia'],
+  'western balkans': ['Europe'],
+  'latin america': ['Latin America and the Caribbean'],
+  caribbean: ['Latin America and the Caribbean'],
+};
+
+/**
+ * How a place someone works in relates to where a notice is for: 'yes' it is covered, 'near' it is in the
+ * same region, 'no' it is somewhere else, or null when we do not recognise the notice's place.
+ */
+export function placeRelation(mine: string[], place: string): 'yes' | 'near' | 'no' | null {
+  if (mine.some((m) => isWorldwide(m))) return 'yes';
+  // Only towns or free text: we cannot say where that is.
+  if (!mine.some((m) => isKnownCountry(m) || GROUP_INDEX.has(norm(m)))) return null;
+  if (isKnownCountry(place)) {
+    if (mine.some((m) => placeCovers(m, place))) return 'yes';
+    return mine.some((m) => sameRegion(m, place)) ? 'near' : 'no';
+  }
+  const parts = NOTICE_REGIONS[norm(place)] ?? (GROUP_INDEX.has(norm(place)) ? [place] : null);
+  if (!parts) return null;
+  const covered = mine.some((m) => parts.some((r) => norm(r) === norm(m) || placeCovers(r, m)));
+  return covered ? 'yes' : 'no';
+}
+
 /** The region a country belongs to, as one of REGION_CHOICES (for "nearby" suggestions). */
 export function regionOf(country: string): string | null {
   const r = REGION.get(canonicalCountry(country));

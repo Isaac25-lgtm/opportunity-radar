@@ -19,6 +19,7 @@ import {
   yearsFromExperience,
   type MatchOpportunity,
 } from '../../worker/domain/matching';
+import { placeRelation } from '../../shared/countries';
 
 const opp = (o: Record<string, any>): MatchOpportunity =>
   ({
@@ -311,4 +312,39 @@ describe('Check a notice: small readings that looked careless', () => {
     ['This is not a remote position.', 'unknown'],
     ['Fully remote within Africa.', 'remote'],
   ])('%s → %s', (text, want) => expect(readBasic(`Data Analyst\n${text}`, {}).remote).toBe(want));
+});
+
+describe('tenders: the place counts as much as the work', () => {
+  const builder = businessProfileSchema.parse({
+    registered_name: 'Test Works',
+    is_registered: true,
+    registration_country: 'Uganda',
+    operating_locations: ['Uganda', 'Rwanda'],
+    preferred_geographies: ['East Africa'],
+    service_lines: ['Building construction', 'Road works'],
+    industries: ['Construction'],
+    procurement_categories: ['works'],
+  });
+  const works = (country: string, title = 'Building construction and road works') =>
+    run('business', builder, opp({ category: 'tender', title, country }));
+  it('a perfect job in another part of the world ranks below a fair one at home', () => {
+    const away = works('Georgia');
+    expect(away.score).toBeLessThanOrEqual(50);
+    expect(away.eligibility).not.toBe('not_eligible');
+    expect(away.reasons.map((r) => r.detail)).toContain('Georgia is outside the places in your profile.');
+    expect(works('Uganda', 'Construction of a mechanisation centre').score!).toBeGreaterThan(away.score!);
+  });
+  it.each([
+    [['Uganda'], 'Uganda', 'yes'],
+    [['East Africa'], 'Kenya', 'yes'],
+    [['Worldwide'], 'Georgia', 'yes'],
+    [['Uganda'], 'Eastern and Southern Africa', 'yes'],
+    [['Uganda'], 'Western and Central Africa', 'no'],
+    [['Uganda'], 'Caribbean', 'no'],
+    [['Brazil'], 'Latin America and the Caribbean', 'yes'],
+    [['Uganda'], 'Gambia, The', 'no'],
+    [['Uganda'], 'Congo, Democratic Republic of', 'no'],
+    [['Uganda'], 'Somewhere unknown', null],
+    [['Kampala'], 'Uganda', null],
+  ])('%j and %s → %s', (mine, place, want) => expect(placeRelation(mine as string[], place)).toBe(want));
 });

@@ -1,4 +1,5 @@
 import { TURNOVER_BANDS, type BusinessProfile } from '../../../shared/schemas';
+import { placeRelation } from '../../../shared/countries';
 import {
   Evidence,
   canonicalCountry,
@@ -7,14 +8,12 @@ import {
   countryEligibility,
   deadlinePassed,
   finalize,
-  sameRegion,
   norm,
   phraseSimilarity,
   type MatchOpportunity,
   type MatchResult,
   type Weights,
   OFF_TOPIC_CAP,
-  placeCovers,
 } from './common';
 
 const fmtUgx = (n: number) => `UGX ${n.toLocaleString('en-US')}`;
@@ -26,6 +25,9 @@ function holds(list: string[], required: string): boolean {
     return xn === n || containsTerm(xn, required) || containsTerm(n, x);
   });
 }
+
+/** Below what we alert about (60 by default), above work the firm does not do. */
+const OUT_OF_AREA_CAP = 50;
 
 export function matchBusiness(
   p: BusinessProfile,
@@ -193,13 +195,20 @@ export function matchBusiness(
   const geos = [...p.operating_locations, ...p.preferred_geographies, p.registration_country].filter(Boolean);
   if (geos.length && oc) {
     // Places can be "Worldwide", regions or countries; towns are matched against the stated location.
-    const hit = geos.some(
-      (g) => placeCovers(g, oc) || (o.location ? containsTerm(norm(o.location), g) : false),
+    const town = !!o.location && geos.some((g) => containsTerm(norm(o.location), g));
+    const where = town ? 'yes' : placeRelation(geos, o.country ?? '');
+    ev.component(
+      'geography',
+      w.geography,
+      where === 'yes' ? 1 : where === 'near' ? 0.5 : where === 'no' ? 0 : null,
     );
-    const near = geos.some((g) => sameRegion(g, oc));
-    ev.component('geography', w.geography, hit ? 1 : near ? 0.5 : 0.15);
-    if (hit)
+    if (where === 'yes')
       ev.reason('Geography', `Performance location (${o.location || o.country}) is where you operate.`);
+    if (where === 'no') {
+      // The right kind of work in the wrong part of the world: still listed, never among the best fits.
+      ev.capScore(OUT_OF_AREA_CAP);
+      ev.reason('Geography', `${o.country} is outside the places in your profile.`);
+    }
   } else ev.component('geography', w.geography, null);
 
   if (p.industries.length) {
