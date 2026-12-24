@@ -46,7 +46,7 @@ export function HeroSlideshow({ slides, light }: { slides: HeroSlide[]; light?: 
             Desktop: copy sits on the left, so darken left-to-right and towards the bottom. */}
         {/* `light` is for a short headline: only the side with the text is darkened, and the photo stays natural. */}
         {light ? (
-          <div className="absolute inset-0 bg-gradient-to-r from-night/80 via-night/60 to-night/40 lg:from-night/85 lg:via-night/60 lg:to-night/5" />
+          <div className="absolute inset-0 bg-gradient-to-r from-night/80 via-night/65 to-night/65 lg:from-night/85 lg:via-night/60 lg:to-night/5" />
         ) : (
           <>
             <div className="absolute inset-0 bg-gradient-to-b from-night/80 via-night/60 to-night lg:bg-gradient-to-r lg:from-night/95 lg:via-night/75 lg:to-night/30" />

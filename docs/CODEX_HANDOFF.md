@@ -10,8 +10,8 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `a8aa0826-f8d3-4fb2-951c-53a60050e47f` at 100%                                                            |
-| Rollback version    | `a1d7e676-647d-472a-bbfa-5569ae2587e6`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
+| Live Worker version | `29615b9f-db45-485e-8842-d19dcb6e7bad` at 100%                                                            |
+| Rollback version    | `007b1cf2-0646-4e70-9fba-56291e7bb009`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
 | Migrations          | `0001` to `0010` applied to production, all additive                                                      |
 | Tests               | 497 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
@@ -101,13 +101,15 @@ Target WCAG 2.2 AA, the standard behind the ADA. The rules for new code, the che
 
 ## 5. How it was checked
 
-| Check                                                   | Result                                                                                           |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier      | 497 passed; clean                                                                                |
-| Smoke run on the preview URL of the live version        | All passed; its accounts were deleted                                                            |
-| Chrome on the live site, computer width                 | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
-| Chrome on the live site, phone width (398 px), 29 pages | No sideways scrolling, no script errors                                                          |
-| Printed PDF and Word files (fictional person)           | Correct margins, page numbers, only black and grey                                               |
+| Check                                                                                                                | Result                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 497 passed; clean                                                                                |
+| Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
+| Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
+| Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |
+| Printed PDF and Word files (fictional person)                                                                        | Correct margins, page numbers, only black and grey                                               |
+| Accessibility checker on the preview, every public and member page, dialogs, menus and the CV print page, two widths | One small overlay change came after it; nothing else open                                        |
+| Device pop-up sent by the 15-minute schedule with the site closed                                                    | Received and decrypted by Chrome                                                                 |
 
 Not checked: the admin console in the browser (no admin password was available; its API is covered by tests), and real
 payments or email (not switched on). After pressing **Download PDF**, Chrome's print window blocks browser automation.

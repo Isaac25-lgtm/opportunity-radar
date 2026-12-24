@@ -166,7 +166,7 @@ Known gaps are listed honestly in [known limitations](docs/KNOWN_LIMITATIONS.md)
 
 ## Documentation
 
-[Product spec](docs/PRODUCT_SPEC.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) ·
+[Product spec](docs/PRODUCT_SPEC.md) · [Accessibility](docs/ACCESSIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_MODEL.md) ·
 [Opportunity sources](docs/OPPORTUNITY_SOURCES.md) · [Matching and AI](docs/AI_AND_MATCHING.md) ·
 [Security and privacy](docs/SECURITY_AND_PRIVACY.md) · [Test plan](docs/TEST_PLAN.md) ·
 [Deployment](docs/CLOUDFLARE_DEPLOYMENT.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) ·
