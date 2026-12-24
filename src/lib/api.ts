@@ -20,7 +20,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: payload, credentials: 'same-origin' });
+    const send = () => fetch(`/api${path}`, { method, headers, body: payload, credentials: 'same-origin' });
+    // Reading twice is safe, so a dropped connection gets one more try. Saving is never repeated.
+    res = await (method === 'GET'
+      ? send().catch(() => new Promise((r) => setTimeout(r, 700)).then(send))
+      : send());
   } catch {
     throw new ApiError(0, 'network', 'Network error — check your connection and try again.');
   }

@@ -581,23 +581,26 @@ export function Alert({
 }
 
 export function ErrorAlert({ error, className }: { error: unknown; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  // The button that failed is often far below this message, so bring the message into view.
+  useEffect(() => {
+    if (error) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   if (!error) return null;
   const msg =
     error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error);
   const upgrade = error instanceof ApiError && error.status === 402;
   return (
-    <Alert
-      tone={upgrade ? 'warn' : 'bad'}
-      className={className}
-      title={upgrade ? 'Upgrade required' : undefined}
-    >
-      {msg}{' '}
-      {upgrade && (
-        <Link to="/pricing" className="font-semibold underline">
-          Compare plans
-        </Link>
-      )}
-    </Alert>
+    <div ref={box} role="alert" className={cx('scroll-mt-24', className)}>
+      <Alert tone={upgrade ? 'warn' : 'bad'} title={upgrade ? 'Upgrade required' : undefined}>
+        {msg}{' '}
+        {upgrade && (
+          <Link to="/pricing" className="font-semibold underline">
+            Compare plans
+          </Link>
+        )}
+      </Alert>
+    </div>
   );
 }
 
