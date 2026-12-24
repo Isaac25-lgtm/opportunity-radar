@@ -6,6 +6,7 @@ import Home from './pages/public/Home';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Assistant } from './components/Assistant';
 import { lazyPage } from './lib/lazyPage';
+import { pageTitle } from './lib/pageTitle';
 
 const p = <T extends ComponentType<any>>(f: () => Promise<{ default: T }>) => lazyPage(f);
 const CvBuilderLanding = p(() => import('./pages/public/CvBuilderLanding'));
@@ -59,6 +60,7 @@ function ScrollTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    document.title = pageTitle(pathname);
   }, [pathname]);
   return null;
 }

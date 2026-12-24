@@ -1,9 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { deadlineIcs } from '../../src/lib/calendar';
-import { deadlineLabel } from '../../src/lib/format';
+import { deadlineLabel, fmtDeadlineDate } from '../../src/lib/format';
+import { pageTitle } from '../../src/lib/pageTitle';
 
 const NOW = Date.parse('2026-12-24T12:00:00Z');
 const at = (min: number) => deadlineLabel(new Date(NOW + min * 60_000).toISOString(), NOW).text;
+
+describe('closing date on cards', () => {
+  it('never shows a later day than the official one', () => {
+    // 23:59 on 15 January in Kigali, whatever time zone the reader is in.
+    expect(fmtDeadlineDate('2027-01-15T21:59:00.000Z', 'Africa/Kigali')).toBe('15 Jan 2027');
+    expect(['15 Jan 2027', '16 Jan 2027']).toContain(
+      fmtDeadlineDate('2027-01-15T14:00:00.000Z', 'Pacific/Auckland'),
+    );
+  });
+  it('copes with missing or unknown values', () => {
+    expect(fmtDeadlineDate(null, 'Africa/Kigali')).toBe('—');
+    expect(fmtDeadlineDate('2027-01-15T12:00:00.000Z', 'Not/AZone')).toBe('15 Jan 2027');
+  });
+});
+
+describe('page titles', () => {
+  it.each([
+    ['/', /^Opportunity Radar — CV builder/],
+    ['/pricing', /^Pricing — /],
+    ['/app', /^Dashboard — /],
+    ['/app/check', /^Check a notice — /],
+    ['/app/cvs/import', /^Your CVs — /],
+    ['/nope', /^Opportunity Radar — /],
+  ])('%s', (path, want) => expect(pageTitle(path)).toMatch(want));
+});
 
 describe('time left', () => {
   it.each([

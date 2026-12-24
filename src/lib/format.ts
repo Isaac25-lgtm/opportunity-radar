@@ -40,10 +40,33 @@ export function relTime(iso: string | null | undefined): string {
   return fmtDate(iso);
 }
 
+/**
+ * The closing date as one day. The official date and the reader's date can differ by one (23:59 in
+ * Kigali is already tomorrow in Kampala), so we show the earlier of the two: nobody is told a day late.
+ */
+export function fmtDeadlineDate(iso: string | null | undefined, tz?: string | null): string {
+  if (!iso || !tz) return fmtDate(iso);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  try {
+    const day = (timeZone?: string) => d.toLocaleDateString('en-CA', { timeZone });
+    const official = day(tz) < day();
+    return fmtDate(iso, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      ...(official ? { timeZone: tz } : {}),
+    });
+  } catch {
+    return fmtDate(iso);
+  }
+}
+
 /** How long is left, in the units that matter: minutes and hours on the last days, then days. */
 export function deadlineLabel(
   iso: string | null | undefined,
   now = Date.now(),
+  tz?: string | null,
 ): {
   text: string;
   tone: 'bad' | 'warn' | 'ok' | 'muted';
@@ -52,13 +75,13 @@ export function deadlineLabel(
   if (Number.isNaN(at)) return { text: 'No deadline published', tone: 'muted' };
   const min = Math.floor((at - now) / 60000);
   const n = (v: number, unit: string) => `${v} ${unit}${v === 1 ? '' : 's'}`;
-  if (min < 0) return { text: `Closed ${fmtDate(iso)}`, tone: 'muted' };
+  if (min < 0) return { text: `Closed ${fmtDeadlineDate(iso, tz)}`, tone: 'muted' };
   if (min < 60) return { text: `Closes in ${n(Math.max(1, min), 'minute')}`, tone: 'bad' };
   if (min < 48 * 60) return { text: `Closes in ${n(Math.floor(min / 60), 'hour')}`, tone: 'bad' };
   const days = Math.floor(min / 1440);
   if (days <= 3) return { text: `Closes in ${n(days, 'day')}`, tone: 'bad' };
   if (days <= 14) return { text: `Closes in ${n(days, 'day')}`, tone: 'warn' };
-  return { text: `Closes ${fmtDate(iso)}`, tone: 'ok' };
+  return { text: `Closes ${fmtDeadlineDate(iso, tz)}`, tone: 'ok' };
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

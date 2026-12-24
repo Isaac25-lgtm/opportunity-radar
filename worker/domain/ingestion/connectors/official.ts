@@ -1,4 +1,5 @@
 import type { OpportunityCategory } from '../../../../shared/constants';
+import { displayName, findPlaces, isKnownCountry } from '../../../../shared/countries';
 import { htmlToText, clean } from '../../../lib/sanitize';
 import { FetchError, safeFetch } from '../../../lib/url';
 import { extractRequirements } from '../extract';
@@ -141,8 +142,21 @@ export const worldBankConnector: Connector = {
 };
 
 /* ============ Grants.gov ============ */
-export function mapGrantsGov(h: any): NormalizedItem | null {
+const YEAR_MS = 365 * 86400_000;
+
+/** "U.S. Mission to Morocco" funds work in Morocco; the other agencies are treated as United States. */
+function grantCountry(agency: string): string {
+  const post = /^U\.?S\.? (?:Mission|Embassy) (?:to|in) (.+)$/i.exec(agency)?.[1];
+  const place = post && findPlaces(post)[0]?.place;
+  return place && isKnownCountry(place) ? displayName(place) : 'United States';
+}
+
+export function mapGrantsGov(h: any, now = new Date()): NormalizedItem | null {
   if (!h?.id || !h?.title) return null;
+  const opened = parseDate(h.openDate);
+  // Grants.gov keeps some notices "posted" for ten years and more. With no closing date and nothing new
+  // in over a year, there is no sign that one still takes applications, so it is not offered as open.
+  const abandoned = !h.closeDate && !!opened && now.getTime() - Date.parse(opened) > YEAR_MS;
   const url = `https://www.grants.gov/search-results-detail/${encodeURIComponent(h.id)}`;
   const status = String(h.oppStatus ?? '').toLowerCase();
   return {
@@ -151,7 +165,7 @@ export function mapGrantsGov(h: any): NormalizedItem | null {
     title: clean(h.title, 300),
     organization: clean(h.agency, 200) || clean(h.agencyCode, 100) || 'U.S. federal agency',
     description: `Federal funding opportunity ${clean(h.number, 60)} published on Grants.gov by ${clean(h.agency, 200)}. Applicant eligibility, award amounts and full requirements are listed on the official opportunity page.`,
-    country: 'United States',
+    country: grantCountry(clean(h.agency, 200)),
     countries: [],
     location: 'Grants.gov (U.S. federal funding)',
     remote: 'unknown',
@@ -159,13 +173,15 @@ export function mapGrantsGov(h: any): NormalizedItem | null {
     application_url: url,
     official_url: url,
     reference_no: clean(h.number, 120) || null,
-    published_at: parseDate(h.openDate),
+    published_at: opened,
     deadline_at: parseDate(h.closeDate),
     deadline_tz: h.closeDate ? 'America/New_York' : null,
     deadline_note: h.closeDate
       ? 'Grants.gov closing date; check the notice for the exact time.'
-      : 'No closing date published.',
-    status_hint: status === 'closed' || status === 'archived' ? 'closed' : 'open',
+      : abandoned
+        ? 'Published over a year ago with no closing date, so we no longer list it as open.'
+        : 'No closing date published.',
+    status_hint: status === 'closed' || status === 'archived' || abandoned ? 'closed' : 'open',
     verification: 'verified_official',
     meta: {
       agency_code: h.agencyCode ?? null,

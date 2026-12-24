@@ -96,6 +96,18 @@ describe('other connectors (real fixtures)', () => {
     expect(i.requirements_source).toBe('none');
     expect(i.deadline_at).toBe('2027-02-15T04:59:00.000Z');
   });
+  it('Grants.gov: old notices with no closing date are not offered as open; embassy grants get their country', () => {
+    const at = new Date('2026-12-24T12:00:00Z');
+    const g = (o: object) =>
+      mapGrantsGov({ id: 1, title: 'Small Grants', oppStatus: 'posted', agency: 'X', ...o }, at)!;
+    expect(g({ openDate: '05/20/2020', closeDate: '' }).status_hint).toBe('closed');
+    expect(g({ openDate: '05/20/2020', closeDate: '03/01/2027' }).status_hint).toBe('open');
+    expect(g({ openDate: '11/04/2026', closeDate: '' }).status_hint).toBe('open');
+    expect(g({ agency: 'U.S. Mission to Morocco' }).country).toBe('Morocco');
+    expect(g({ agency: 'U.S. Mission to the Democratic Republic of Congo' }).country).toMatch(/Congo/);
+    expect(g({ agency: 'U.S. Mission to the United Nations' }).country).toBe('United States');
+    expect(g({ agency: 'National Institutes of Health' }).country).toBe('United States');
+  });
   it('Remotive listings are aggregator-only with attribution and location filtering', () => {
     const jobs = fx('remotive.json').jobs;
     const kept = jobs.map((j: any) => mapRemotive(j, ['worldwide'])).filter(Boolean);

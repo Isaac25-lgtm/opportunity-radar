@@ -160,7 +160,9 @@ export default function Dashboard() {
                     >
                       {o.title}
                     </Link>
-                    <p className="text-xs text-warn-700">{deadlineLabel(o.deadline_at).text}</p>
+                    <p className="text-xs text-warn-700">
+                      {deadlineLabel(o.deadline_at, undefined, o.deadline_tz).text}
+                    </p>
                   </li>
                 ))}
               </ul>

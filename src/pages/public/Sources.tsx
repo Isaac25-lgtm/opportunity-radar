@@ -51,8 +51,12 @@ export default function Sources() {
                   · {s.geography.join(', ')}
                 </p>
                 <p className="mt-1 text-xs text-ink-400">
-                  {s.open_items} open listing{s.open_items === 1 ? '' : 's'} · last successful check{' '}
-                  {relTime(s.last_success_at)}
+                  {s.open_items} open listing{s.open_items === 1 ? '' : 's'} ·{' '}
+                  {s.automation === 'curated'
+                    ? 'added and checked by hand'
+                    : s.last_success_at
+                      ? `last successful check ${relTime(s.last_success_at)}`
+                      : 'not checked yet'}
                   {s.terms_url && (
                     <>
                       {' · '}

@@ -11,7 +11,7 @@ import {
   ListPlus,
   MapPin,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CATEGORY_LABELS, EDUCATION_LABELS } from '../../../shared/constants';
 import {
@@ -139,6 +139,9 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
   const nav = useNavigate();
   const toast = useToast();
   const { data, error, loading, setData } = useLoad(() => api.get<Detail>(`/opportunities/${id}`), [id]);
+  useEffect(() => {
+    if (data) document.title = `${data.opportunity.title} — Opportunity Radar`;
+  }, [data]);
   const [track, setTrack] = useState(false);
   const [cvPick, setCvPick] = useState(false);
   if (loading) return <Spinner />;
@@ -149,7 +152,7 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
       </div>
     );
   const o = data.opportunity;
-  const dl = deadlineLabel(o.deadline_at);
+  const dl = deadlineLabel(o.deadline_at, undefined, o.deadline_tz);
   const verified = ['verified_official', 'verified_ats', 'admin_verified'].includes(o.verification);
   const applyUrl = o.application_url || o.official_url || o.source_url;
   const isBid = [

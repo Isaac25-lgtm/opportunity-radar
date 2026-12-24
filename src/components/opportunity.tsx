@@ -183,7 +183,7 @@ export function OpportunityCard({
   onDismiss?: (o: OppSummary) => void;
   linkBase?: string;
 }) {
-  const dl = deadlineLabel(o.deadline_at);
+  const dl = deadlineLabel(o.deadline_at, undefined, o.deadline_tz);
   const tone = { bad: 'text-bad-700', warn: 'text-warn-700', ok: 'text-ink-600', muted: 'text-ink-400' }[
     dl.tone
   ];

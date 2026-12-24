@@ -89,14 +89,31 @@ export async function startRun(
   return { started: true, runId, tasks: sources.length };
 }
 
-/** Called on every cron tick: starts a run when the configured interval has elapsed. */
+/**
+ * Called on every cron tick. Starts a full run when the configured interval has elapsed since the last
+ * scheduled one (an administrator re-running a single source does not postpone the others). In between,
+ * a source that has just been added is checked straight away instead of waiting for the next full run.
+ */
 export async function maybeStartScheduledRun(env: Env, now = new Date()): Promise<StartRunResult | null> {
   const hours = Math.max(1, Math.min(48, Number(await getConfig(env, 'ingestion.interval_hours', 6)) || 6));
   const last = await env.DB.prepare(
-    "SELECT started_at FROM ingestion_runs WHERE status != 'skipped' ORDER BY started_at DESC LIMIT 1",
+    `SELECT started_at FROM ingestion_runs
+     WHERE status != 'skipped' AND idempotency_key LIKE 'cron:%' ORDER BY started_at DESC LIMIT 1`,
   ).first<{ started_at: string }>();
   const due = !last || now.getTime() - Date.parse(last.started_at) >= hours * 3600_000 - 5 * 60_000;
-  if (!due) return null;
+  if (!due) {
+    const fresh = (
+      await env.DB.prepare(
+        `SELECT id FROM sources WHERE enabled = 1 AND connector != 'manual' AND last_attempt_at IS NULL LIMIT 50`,
+      ).all<{ id: string }>()
+    ).results;
+    if (!fresh.length) return null;
+    return startRun(env, 'cron', {
+      idempotencyKey: `new-sources:${now.toISOString()}`, // not "cron:", so it never delays the full run
+      sourceIds: fresh.map((s) => s.id),
+      now,
+    });
+  }
   const slot = Math.floor(now.getTime() / (hours * 3600_000));
   return startRun(env, 'cron', { idempotencyKey: `cron:${hours}h:${slot}`, now });
 }
@@ -462,10 +479,10 @@ async function applyUpdate(
     events.push(['verified', { from: cur.verification, to: item.verification }]);
   }
   if (!opts.mergeOnly) {
+    set.deadline_note = item.deadline_note;
     if ((cur.deadline_at ?? null) !== (item.deadline_at ?? null)) {
       set.deadline_at = item.deadline_at;
       set.deadline_tz = item.deadline_tz;
-      set.deadline_note = item.deadline_note;
       events.push(['deadline_changed', { from: cur.deadline_at, to: item.deadline_at }]);
       if (
         (cur.status === 'expired' || cur.status === 'closed') &&

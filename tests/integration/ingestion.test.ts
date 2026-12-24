@@ -230,6 +230,14 @@ describe('ingestion pipeline', () => {
     ).first<any>();
     const soon = new Date(Date.parse(last.started_at) + 60 * 60_000);
     expect(await maybeStartScheduledRun(env, soon)).toBeNull();
+    // A source that has just been added is checked on the next tick, without moving the full run.
+    await env.DB.prepare(
+      "INSERT INTO sources (id, slug, name, owner, website, source_type, connector, config, access_method, automation, enabled, verification_policy, created_at, updated_at) VALUES ('src_brand_new','brand-new','New','New','https://new.example','ats','lever','{\"company\":\"new\"}','api','automated',1,'x','2026-01-01','2026-01-01')",
+    ).run();
+    expect(await maybeStartScheduledRun(env, soon)).toMatchObject({ started: true, tasks: 1 });
+    for (let i = 0; i < 4; i++) await drainTasks(env, { max: 5, now: soon, fetcher });
+    expect(await maybeStartScheduledRun(env, soon)).toBeNull();
+    await env.DB.prepare("UPDATE sources SET enabled = 0 WHERE id = 'src_brand_new'").run();
     const later = new Date(Date.parse(last.started_at) + 6 * 3600_000);
     const r = await maybeStartScheduledRun(env, later);
     expect(r?.started).toBe(true);
