@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { AppHeader } from '../../components/Layout';
+import { AppHeader, SkipLink } from '../../components/Layout';
 import { cx } from '../../components/ui';
 
 const NAV = [
@@ -29,6 +29,7 @@ const NAV = [
 export default function AdminLayout() {
   return (
     <div className="min-h-screen bg-ink-50">
+      <SkipLink />
       <AppHeader />
       <div className="container-page grid gap-6 py-6 lg:grid-cols-[220px_1fr]">
         <nav className="flex gap-1 overflow-x-auto lg:flex-col" aria-label="Admin">
@@ -48,7 +49,7 @@ export default function AdminLayout() {
             </NavLink>
           ))}
         </nav>
-        <main className="min-w-0">
+        <main id="main" tabIndex={-1} className="min-w-0">
           <Outlet />
         </main>
       </div>
@@ -66,12 +67,12 @@ export function Table({
   empty?: boolean;
 }) {
   return (
-    <div className="card overflow-x-auto">
+    <div className="card overflow-x-auto" role="region" aria-label="Table" tabIndex={0}>
       <table className="w-full min-w-[720px] text-sm">
         <thead className="bg-ink-50 text-left text-xs uppercase tracking-wider text-ink-500">
           <tr>
             {head.map((h, i) => (
-              <th key={i} className="px-4 py-3 font-semibold">
+              <th key={i} scope="col" className="px-4 py-3 font-semibold">
                 {h}
               </th>
             ))}

@@ -80,6 +80,7 @@ export default function Contact() {
                   { value: 'opportunity', label: 'Opportunity listing' },
                   { value: 'payment', label: 'Payment' },
                   { value: 'privacy', label: 'Privacy / my data' },
+                  { value: 'accessibility', label: 'Accessibility' },
                   { value: 'partnership', label: 'Partnership / source suggestion' },
                   { value: 'other', label: 'Something else' },
                 ]}

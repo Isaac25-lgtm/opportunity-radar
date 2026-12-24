@@ -52,7 +52,7 @@ export function PlanCards({ plans }: { plans: Plan[] }) {
               {PROFILE_TYPES.map((t) => {
                 const on = allowsProfileType(e, t);
                 return (
-                  <li key={t} className={cx('flex gap-2', on ? 'font-medium text-ink' : 'text-ink-400')}>
+                  <li key={t} className={cx('flex gap-2', on ? 'font-medium text-ink' : 'text-ink-500')}>
                     {on ? (
                       <Check className="mt-0.5 h-4 w-4 flex-none text-ok-500" aria-label="Included" />
                     ) : (

@@ -48,11 +48,11 @@ export default function Profiles() {
                     <span>Completeness</span>
                     <span className="font-semibold">{p.completeness}%</span>
                   </div>
-                  <Progress value={p.completeness} className="mt-1" />
+                  <Progress value={p.completeness} className="mt-1" label="Profile completeness" />
                   {p.missing?.length > 0 && (
                     <p className="mt-2 text-xs text-ink-500">Missing: {p.missing.slice(0, 3).join(', ')}</p>
                   )}
-                  <p className="mt-2 text-xs text-ink-400">Updated {relTime(p.updated_at)}</p>
+                  <p className="mt-2 text-xs text-ink-500">Updated {relTime(p.updated_at)}</p>
                   <div className="mt-4 grid grid-cols-2 gap-2">
                     <Link to={`/app/profiles/${t}`} className="btn btn-sm btn-secondary">
                       Edit

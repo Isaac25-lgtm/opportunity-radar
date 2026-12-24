@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChipSelect, SelectInput, SuggestInput, TagInput, TextArea, TextInput, TriState, cx } from './ui';
 
 export type Opt = { value: string; label: string };
@@ -238,7 +238,8 @@ function ListEditor({
   onChange: (v: any[]) => void;
   data: Record<string, any>;
 }) {
-  const [open, setOpen] = useState<number | null>(value.length ? null : null);
+  const [open, setOpen] = useState<number | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null); // takes the focus when an entry is deleted
   const update = (i: number, k: string, v: unknown) =>
     onChange(value.map((it, j) => (j === i ? { ...it, [k]: v } : it)));
   const move = (i: number, d: -1 | 1) => {
@@ -252,14 +253,14 @@ function ListEditor({
   return (
     <div>
       <p className="field-label">{f.label}</p>
-      {f.hint && <p className="-mt-1 mb-2 text-xs text-ink-400">{f.hint}</p>}
+      {f.hint && <p className="-mt-1 mb-2 text-xs text-ink-500">{f.hint}</p>}
       <div className="space-y-2">
         {value.map((item, i) => (
           <div key={i} className="rounded-lg border border-ink-200 bg-white">
             <div className="flex items-center gap-2 px-4 py-3">
               <button
                 type="button"
-                className="min-w-0 flex-1 text-left"
+                className="min-w-0 flex-1 rounded text-left"
                 onClick={() => setOpen(open === i ? null : i)}
                 aria-expanded={open === i}
               >
@@ -267,27 +268,30 @@ function ListEditor({
               </button>
               <button
                 type="button"
-                className="rounded p-1.5 text-ink-400 hover:bg-ink-100"
+                className="rounded p-1.5 text-ink-500 hover:bg-ink-100"
                 onClick={() => move(i, -1)}
-                aria-label="Move up"
+                aria-label={`Move up: ${f.itemTitle(item) || `entry ${i + 1}`}`}
                 disabled={i === 0}
               >
                 <ChevronUp className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                className="rounded p-1.5 text-ink-400 hover:bg-ink-100"
+                className="rounded p-1.5 text-ink-500 hover:bg-ink-100"
                 onClick={() => move(i, 1)}
-                aria-label="Move down"
+                aria-label={`Move down: ${f.itemTitle(item) || `entry ${i + 1}`}`}
                 disabled={i === value.length - 1}
               >
                 <ChevronDown className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                className="rounded p-1.5 text-ink-400 hover:bg-bad-50 hover:text-bad-500"
-                onClick={() => onChange(value.filter((_, j) => j !== i))}
-                aria-label="Delete"
+                className="rounded p-1.5 text-ink-500 hover:bg-bad-50 hover:text-bad-700"
+                onClick={() => {
+                  onChange(value.filter((_, j) => j !== i));
+                  addButton.current?.focus();
+                }}
+                aria-label={`Delete: ${f.itemTitle(item) || `entry ${i + 1}`}`}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -315,6 +319,7 @@ function ListEditor({
         ))}
       </div>
       <button
+        ref={addButton}
         type="button"
         className="mt-3 inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-600 hover:text-brand-700"
         onClick={() => {

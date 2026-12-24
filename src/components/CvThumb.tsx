@@ -57,6 +57,8 @@ export function PaperThumb({
       className={cx('relative w-full min-w-0 overflow-hidden bg-white', className)}
       style={{ height: h }}
       aria-hidden
+      // A picture of the page: links inside it must not take the focus. (React 18 has no `inert` prop type.)
+      {...{ inert: '' }}
     >
       <div
         ref={inner}

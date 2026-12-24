@@ -20,6 +20,7 @@ import {
   Spinner,
   Tabs,
   cx,
+  useDialog,
   useLoad,
   useToast,
 } from '../../components/ui';
@@ -66,6 +67,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
   };
   const [q, setQ] = useState(params.q);
   const [showFilters, setShowFilters] = useState(false);
+  const drawer = useDialog(showFilters, () => setShowFilters(false));
   useEffect(() => {
     setQ(params.q);
   }, [params.q]);
@@ -250,7 +252,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
         }}
       >
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-500" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -277,12 +279,21 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
         {showFilters && (
           <div className="fixed inset-0 z-50 bg-ink/50 lg:hidden" onClick={() => setShowFilters(false)}>
             <div
+              ref={drawer}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Filters"
+              tabIndex={-1}
               className="absolute inset-y-0 right-0 w-80 max-w-[90%] overflow-y-auto bg-white p-5"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-semibold">Filters</h2>
-                <button onClick={() => setShowFilters(false)} aria-label="Close filters">
+                <button
+                  className="rounded p-1.5"
+                  onClick={() => setShowFilters(false)}
+                  aria-label="Close filters"
+                >
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -291,8 +302,9 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
           </div>
         )}
         <div className="min-w-0">
+          <h2 className="sr-only">Results</h2>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-ink-500">
+            <p className="text-sm text-ink-500" role="status">
               {data
                 ? `${data.total.toLocaleString()} result${data.total === 1 ? '' : 's'}${data.capped ? ' (newest 5,000 ranked; use filters to narrow down)' : ''}`
                 : ' '}
@@ -300,7 +312,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
             <select
               value={params.sort}
               onChange={(e) => set('sort', e.target.value)}
-              className="rounded border border-ink-200 bg-white px-3 py-1.5 text-sm"
+              className="rounded border border-field bg-white px-3 py-1.5 text-sm"
               aria-label="Sort"
             >
               {view !== 'all' && <option value="match">Best match</option>}

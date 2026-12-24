@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type ComponentType } from 'react';
+import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppLayout, PublicLayout, RequireAuth } from './components/Layout';
 import { Spinner } from './components/ui';
@@ -57,19 +57,44 @@ const AdminPayments = p(() => import('./pages/admin/Payments'));
 const AdminAudit = p(() => import('./pages/admin/Audit'));
 const AdminConfig = p(() => import('./pages/admin/Config'));
 
-function ScrollTop() {
+/** After a page change: scroll up, name the tab, and tell screen readers, which hear nothing by themselves. */
+function PageChange() {
   const { pathname } = useLocation();
+  const first = useRef(true);
+  const [said, setSaid] = useState('');
   useEffect(() => {
     window.scrollTo(0, 0);
     document.title = pageTitle(pathname);
+    if (first.current) {
+      first.current = false; // the browser announces the first page
+      return;
+    }
+    setSaid(document.title);
+    // Continue from the top of the new page, unless the page has put the focus somewhere itself.
+    // On a slow connection the page is not there yet, so look again until it is.
+    let left = 100;
+    const t = setInterval(() => {
+      const main = document.getElementById('main');
+      const ready = main && main.offsetParent !== null;
+      if (!ready && --left > 0) return;
+      clearInterval(t);
+      const at = document.activeElement;
+      if (!at || at === document.body || !at.closest('main,[role=dialog]'))
+        main?.focus({ preventScroll: true });
+    }, 100);
+    return () => clearInterval(t);
   }, [pathname]);
-  return null;
+  return (
+    <p className="sr-only" role="status">
+      {said}
+    </p>
+  );
 }
 
 export default function App() {
   return (
     <>
-      <ScrollTop />
+      <PageChange />
       <ErrorBoundary>
         <Suspense fallback={<Spinner className="min-h-[60vh]" />}>
           <Routes>
@@ -83,6 +108,7 @@ export default function App() {
               <Route path="contact" element={<Contact />} />
               <Route path="privacy" element={<Legal kind="privacy" />} />
               <Route path="terms" element={<Legal kind="terms" />} />
+              <Route path="accessibility" element={<Legal kind="accessibility" />} />
               <Route path="sources" element={<Sources />} />
               <Route path="opportunities" element={<Opportunities publicMode />} />
               <Route path="opportunities/:id" element={<OpportunityDetail publicMode />} />

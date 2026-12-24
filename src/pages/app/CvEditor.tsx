@@ -9,7 +9,7 @@ import {
   type CvData,
   type CvSectionKey,
 } from '../../../shared/cv';
-import { Button, ErrorAlert, Spinner, TextInput, cx, useToast } from '../../components/ui';
+import { Button, ErrorAlert, Spinner, TextInput, cx, useToast, useDialog } from '../../components/ui';
 import { ACADEMIC_ORDER } from '../../cv/templates';
 import { HistoryModal } from '../../cv/editor/HistoryModal';
 import { PreviewPane } from '../../cv/editor/PreviewPane';
@@ -37,6 +37,7 @@ function Editor({ id }: { id: string }) {
   const [panel, setPanel] = useState<null | 'templates' | 'history' | 'tailor' | 'preview'>(
     sp.get('tailor') ? 'tailor' : null,
   );
+  const previewRef = useDialog(panel === 'preview', () => setPanel(null));
   const [editingTitle, setEditingTitle] = useState(false);
   const [exporting, setExporting] = useState<null | 'pdf' | 'docx'>(null);
   const [menu, setMenu] = useState(false);
@@ -183,7 +184,8 @@ function Editor({ id }: { id: string }) {
   const nextTip = comp.warnings.find((w) => w.level !== 'tip') ?? comp.warnings[0];
 
   return (
-    <div className="flex h-screen flex-col bg-white lg:flex-row">
+    <main id="main" tabIndex={-1} className="flex h-screen flex-col bg-white lg:flex-row">
+      <h1 className="sr-only">Edit CV: {cv.title}</h1>
       {/* LEFT: form */}
       <div className="flex min-h-0 flex-1 flex-col lg:w-1/2 lg:flex-none">
         <div className="flex items-center gap-3 border-b border-ink-100 px-4 py-3 sm:px-10">
@@ -207,20 +209,21 @@ function Editor({ id }: { id: string }) {
                 onChange={(e) => update((c) => ({ ...c, title: e.target.value.slice(0, 150) }))}
                 onBlur={() => setEditingTitle(false)}
                 onKeyDown={(e) => e.key === 'Enter' && setEditingTitle(false)}
-                className="w-full max-w-sm border-b-2 border-ink bg-transparent text-center text-lg font-semibold outline-none"
+                className="w-full max-w-sm border-b-2 border-brand-600 bg-transparent text-center text-lg font-semibold outline-none"
                 aria-label="CV title"
               />
             ) : (
               <button
                 onClick={() => setEditingTitle(true)}
+                aria-label={`Rename CV: ${cv.title}`}
                 className="group flex min-w-0 items-center gap-2 text-lg font-semibold"
               >
                 <span className="truncate">{cv.title}</span>
-                <Pencil className="h-4 w-4 flex-none text-ink-300 group-hover:text-ink-700" />
+                <Pencil className="h-4 w-4 flex-none text-ink-500 group-hover:text-ink-700" />
               </button>
             )}
           </div>
-          <span className="flex w-20 items-center justify-end gap-1 text-xs text-ink-400" aria-live="polite">
+          <span className="flex w-20 items-center justify-end gap-1 text-xs text-ink-500" aria-live="polite">
             {saveState === 'saving' ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving
@@ -244,14 +247,14 @@ function Editor({ id }: { id: string }) {
               <span
                 className={cx(
                   'rounded px-1.5 py-0.5 text-xs font-semibold text-white',
-                  comp.score >= 80 ? 'bg-ok-500' : comp.score >= 50 ? 'bg-ink' : 'bg-warn-500',
+                  comp.score >= 80 ? 'bg-ok-700' : comp.score >= 50 ? 'bg-ink' : 'bg-warn-700',
                 )}
               >
                 {comp.score}%
               </span>
               <span className="text-ink-500">CV completeness</span>
               {nextTip && (
-                <span className="ml-auto hidden truncate text-xs text-ink-400 sm:inline">
+                <span className="ml-auto hidden truncate text-xs text-ink-500 sm:inline">
                   Next: {nextTip.message}
                 </span>
               )}
@@ -398,10 +401,17 @@ function Editor({ id }: { id: string }) {
       </div>
 
       {panel === 'preview' && (
-        <div className="fixed inset-0 z-40 flex flex-col bg-night-700 lg:hidden">
+        <div
+          ref={previewRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Preview"
+          tabIndex={-1}
+          className="fixed inset-0 z-40 flex flex-col bg-night-700 lg:hidden"
+        >
           <div className="flex items-center justify-between bg-night px-4 py-3 text-white">
             <span className="font-semibold">Preview</span>
-            <button onClick={() => setPanel(null)} aria-label="Close preview">
+            <button className="rounded p-1.5" onClick={() => setPanel(null)} aria-label="Close preview">
               <X className="h-6 w-6" />
             </button>
           </div>
@@ -465,6 +475,6 @@ function Editor({ id }: { id: string }) {
           onCopy={(newId) => nav(`/app/cvs/${newId}/edit`)}
         />
       )}
-    </div>
+    </main>
   );
 }

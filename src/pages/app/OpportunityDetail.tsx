@@ -199,7 +199,7 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
             <div className="flex flex-wrap gap-1.5">
               <CategoryChip category={o.category} />
               <VerificationBadge state={o.display_state} />
-              {o.is_demo && <span className="chip bg-warn-500 text-white">DEMO DATA</span>}
+              {o.is_demo && <span className="chip bg-warn-700 text-white">DEMO DATA</span>}
             </div>
             <h1 className="mt-3 break-words text-[21px] font-semibold leading-snug sm:text-[24px]">
               {o.title}
@@ -309,7 +309,7 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
                 </Button>
               )}
             </div>
-            <p className="mt-3 text-xs text-ink-400">
+            <p className="mt-3 text-xs text-ink-500">
               We never submit applications for you. Never pay a fee to apply.
             </p>
           </div>
@@ -334,7 +334,14 @@ export default function OpportunityDetail({ publicMode = false }: { publicMode?:
           {o.description && (
             <section className="card p-5 sm:p-7">
               <h2 className="text-lg font-semibold">Description</h2>
-              <div className="prose-plain mt-3 max-h-[640px] overflow-y-auto">{o.description}</div>
+              <div
+                className="prose-plain mt-3 max-h-[640px] overflow-y-auto"
+                role="region"
+                aria-label="Description"
+                tabIndex={0}
+              >
+                {o.description}
+              </div>
             </section>
           )}
 
@@ -549,7 +556,7 @@ function TailorModal({ oppId, onClose }: { oppId: string; onClose: () => void })
                   onClick={() => nav(`/app/cvs/${c.id}/edit?tailor=${oppId}`)}
                 >
                   {c.title}
-                  <ChevronRight className="h-4 w-4 flex-none text-ink-400" aria-hidden />
+                  <ChevronRight className="h-4 w-4 flex-none text-ink-500" aria-hidden />
                 </button>
               </li>
             ))}

@@ -38,6 +38,7 @@ export function Button({
     <button
       {...rest}
       disabled={rest.disabled || loading}
+      aria-busy={loading || undefined}
       className={cx('btn', `btn-${size}`, `btn-${variant}`, className)}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
@@ -58,10 +59,34 @@ export function ButtonLink({
 export function Spinner({ label = 'Loading…', className }: { label?: string; className?: string }) {
   return (
     <div className={cx('flex items-center justify-center gap-2 py-10 text-ink-500', className)} role="status">
-      <Loader2 className="h-5 w-5 animate-spin text-ink-400" aria-hidden />
+      <Loader2 className="h-5 w-5 animate-spin text-ink-500" aria-hidden />
       <span className="text-sm">{label}</span>
     </div>
   );
+}
+
+const noteId = (id?: string) => (id ? `${id}-note` : undefined);
+/** Ties an input to its hint or error, so a screen reader reads both. */
+const describedBy = (id: string, hint: ReactNode, error?: string | null) =>
+  hint || error ? noteId(id) : undefined;
+
+/** Arrow keys, Home and End move between the buttons of a tab list or radio group; Tab goes past the set. */
+function arrowKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab],[role=radio]')];
+  const i = all.indexOf(document.activeElement as HTMLElement);
+  const last = all.length - 1;
+  const to = {
+    ArrowRight: i === last ? 0 : i + 1,
+    ArrowDown: i === last ? 0 : i + 1,
+    ArrowLeft: i <= 0 ? last : i - 1,
+    ArrowUp: i <= 0 ? last : i - 1,
+    Home: 0,
+    End: last,
+  }[e.key];
+  if (i < 0 || to === undefined) return;
+  e.preventDefault();
+  all[to].focus();
+  all[to].click();
 }
 
 export function Field({
@@ -71,28 +96,40 @@ export function Field({
   children,
   className,
   htmlFor,
+  groupId,
 }: {
   label?: ReactNode;
   hint?: ReactNode;
   error?: string | null;
   children: ReactNode;
   className?: string;
+  /** The input this labels. Its hint or error gets the id `<htmlFor>-note`. */
   htmlFor?: string;
+  /** For a set of buttons, which a <label> cannot name: the label gets this id. */
+  groupId?: string;
 }) {
+  const note = noteId(htmlFor ?? groupId);
   return (
     <div className={className}>
-      {label && (
-        <label className="field-label" htmlFor={htmlFor}>
-          {label}
-        </label>
-      )}
+      {label &&
+        (groupId ? (
+          <p className="field-label" id={groupId}>
+            {label}
+          </p>
+        ) : (
+          <label className="field-label" htmlFor={htmlFor}>
+            {label}
+          </label>
+        ))}
       {children}
       {error ? (
-        <p className="mt-1 text-xs font-medium text-bad-700" role="alert">
+        <p id={note} className="mt-1 text-xs font-medium text-bad-700" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-ink-400">{hint}</p>
+        <p id={note} className="mt-1 text-xs text-ink-500">
+          {hint}
+        </p>
       ) : null}
     </div>
   );
@@ -110,6 +147,7 @@ export function TextInput({
     <Field label={label} hint={hint} error={error} className={className} htmlFor={rest.id ?? id}>
       <input
         id={rest.id ?? id}
+        aria-describedby={describedBy(rest.id ?? id, hint, error)}
         {...rest}
         aria-invalid={!!error || undefined}
         className={cx('input', error && 'input-error')}
@@ -135,6 +173,7 @@ export function TextArea({
       <textarea
         id={rest.id ?? id}
         rows={5}
+        aria-describedby={describedBy(rest.id ?? id, hint, error)}
         {...rest}
         aria-invalid={!!error || undefined}
         className={cx('input min-h-[110px] resize-y leading-relaxed', error && 'input-error')}
@@ -163,7 +202,9 @@ export function SelectInput({
     <Field label={label} hint={hint} error={error} className={className} htmlFor={rest.id ?? id}>
       <select
         id={rest.id ?? id}
+        aria-describedby={describedBy(rest.id ?? id, hint, error)}
         {...rest}
+        aria-invalid={!!error || undefined}
         className={cx('input appearance-none bg-[length:16px] pr-10', error && 'input-error')}
         style={{
           backgroundImage:
@@ -335,7 +376,7 @@ export function TagInput({
               <button
                 type="button"
                 aria-label={`Remove ${t}`}
-                className="rounded-full p-0.5 text-ink-400 hover:text-bad-500"
+                className="-mr-1.5 flex h-6 w-6 items-center justify-center rounded-full text-ink-500 hover:text-bad-700"
                 onClick={() => onChange(value.filter((x) => x !== t))}
               >
                 <X className="h-3 w-3" />
@@ -344,6 +385,7 @@ export function TagInput({
           ))}
           <input
             id={id}
+            aria-describedby={describedBy(id, hint)}
             value={draft}
             {...ta.ariaProps}
             onFocus={ta.open}
@@ -363,7 +405,7 @@ export function TagInput({
               if (draft.trim()) add(draft);
             }}
             placeholder={value.length ? '' : placeholder}
-            className="min-w-[120px] flex-1 border-0 bg-transparent p-1 text-[15px] outline-none placeholder:text-ink-400"
+            className="min-w-[120px] flex-1 border-0 bg-transparent p-1 text-[15px] outline-none placeholder:text-ink-500"
           />
         </div>
         {ta.list}
@@ -402,6 +444,7 @@ export function SuggestInput({
       <div className="relative">
         <input
           id={id}
+          aria-describedby={describedBy(id, hint, error)}
           value={value}
           placeholder={placeholder}
           autoComplete="off"
@@ -436,9 +479,15 @@ export function ChipSelect<T extends string>({
   value: T[];
   onChange: (v: T[]) => void;
 }) {
+  const id = useId();
   return (
-    <Field label={label} hint={hint}>
-      <div className="flex flex-wrap gap-2" role="group">
+    <Field label={label} hint={hint} groupId={id}>
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-labelledby={label ? id : undefined}
+        aria-describedby={describedBy(id, hint)}
+      >
         {options.map((o) => {
           const on = value.includes(o.value);
           return (
@@ -483,15 +532,23 @@ export function TriState({
     [false, no],
     [null, 'Not specified'],
   ];
+  const id = useId();
   return (
-    <Field label={label} hint={hint}>
-      <div className="inline-flex rounded bg-ink-100 p-1" role="radiogroup">
+    <Field label={label} hint={hint} groupId={id}>
+      <div
+        className="inline-flex rounded bg-ink-100 p-1"
+        role="radiogroup"
+        aria-labelledby={id}
+        aria-describedby={describedBy(id, hint)}
+        onKeyDown={arrowKeys}
+      >
         {opts.map(([v, l]) => (
           <button
             key={String(v)}
             type="button"
             role="radio"
             aria-checked={value === v}
+            tabIndex={value === v ? 0 : -1}
             onClick={() => onChange(v)}
             className={cx(
               'rounded px-3.5 py-1.5 text-sm font-medium',
@@ -524,17 +581,22 @@ export function Toggle({
         <label htmlFor={id} className="text-[15px] font-medium text-ink">
           {label}
         </label>
-        {description && <p className="text-sm text-ink-500">{description}</p>}
+        {description && (
+          <p id={noteId(id)} className="text-sm text-ink-500">
+            {description}
+          </p>
+        )}
       </div>
       <button
         id={id}
+        aria-describedby={describedBy(id, description)}
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cx(
           'relative h-6 w-11 flex-none rounded-full transition-colors',
-          checked ? 'bg-ink' : 'bg-ink-300',
+          checked ? 'bg-ink' : 'bg-field',
         )}
       >
         <span
@@ -618,20 +680,32 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-ink-300 bg-white px-6 py-14 text-center">
       {icon && <div className="mb-3 text-ink-300">{icon}</div>}
-      <h3 className="text-lg font-semibold text-ink">{title}</h3>
+      <h2 className="text-lg font-semibold text-ink">{title}</h2>
       {children && <div className="mt-1 max-w-md text-sm text-ink-500">{children}</div>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
 
-export function Progress({ value, className, tone }: { value: number; className?: string; tone?: string }) {
+export function Progress({
+  value,
+  className,
+  tone,
+  label,
+}: {
+  value: number;
+  className?: string;
+  tone?: string;
+  /** What is being measured, for screen readers. */
+  label: string;
+}) {
   const v = Math.max(0, Math.min(100, value));
   const color = tone ?? (v >= 80 ? 'bg-ok-500' : v >= 50 ? 'bg-ink' : v >= 25 ? 'bg-warn-500' : 'bg-bad-500');
   return (
     <div
       className={cx('h-1.5 w-full overflow-hidden rounded-full bg-ink-200', className)}
       role="progressbar"
+      aria-label={label}
       aria-valuenow={v}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -680,12 +754,14 @@ export function Tabs<T extends string>({
     <div
       className={cx('flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_#e4e4e7]', className)}
       role="tablist"
+      onKeyDown={arrowKeys}
     >
       {tabs.map((t) => (
         <button
           key={t.value}
           role="tab"
           aria-selected={value === t.value}
+          tabIndex={value === t.value ? 0 : -1}
           onClick={() => onChange(t.value)}
           className={cx(
             'whitespace-nowrap border-b-2 px-4 py-2.5 text-[14.5px] font-medium transition-colors',
@@ -697,6 +773,63 @@ export function Tabs<T extends string>({
       ))}
     </div>
   );
+}
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]';
+
+const openDialogs: object[] = [];
+
+/**
+ * What every full-screen panel needs for keyboard and screen-reader users: focus moves in, Tab stays inside,
+ * Escape closes, and the focus goes back to where it was. Put the ref on the element with role="dialog".
+ */
+export function useDialog(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Kept in a ref: most callers pass a new function on every render, and that must not move the focus.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const me = {};
+    openDialogs.push(me);
+    const onKey = (e: KeyboardEvent) => {
+      // A confirmation can open on top of a dialog: only the top one reacts.
+      if (openDialogs[openDialogs.length - 1] !== me) return;
+      if (e.key === 'Escape') return close.current();
+      if (e.key !== 'Tab' || !ref.current) return;
+      // Tab stays inside the dialog.
+      const all = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null,
+      );
+      const inside = ref.current.contains(document.activeElement);
+      const edge = e.shiftKey ? all[0] : all[all.length - 1];
+      if (
+        !all.length ||
+        (inside && document.activeElement !== edge && document.activeElement !== ref.current)
+      )
+        return;
+      e.preventDefault();
+      (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+    };
+    document.addEventListener('keydown', onKey);
+    // Start at the first field; a dialog without fields is announced by its title.
+    const t = setTimeout(() => {
+      const box = ref.current;
+      if (!box || box.contains(document.activeElement)) return;
+      (box.querySelector<HTMLElement>('input:not([disabled]),textarea,select') ?? box).focus();
+    }, 30);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      clearTimeout(t);
+      openDialogs.splice(openDialogs.indexOf(me), 1);
+      if (!openDialogs.length) document.body.style.overflow = '';
+      prev?.focus();
+    };
+  }, [open]);
+  return ref;
 }
 
 export function Modal({
@@ -714,24 +847,8 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
-    const t = setTimeout(
-      () => ref.current?.querySelector<HTMLElement>('input,textarea,select,button')?.focus(),
-      30,
-    );
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      clearTimeout(t);
-      document.body.style.overflow = '';
-      prev?.focus();
-    };
-  }, [open, onClose]);
+  const ref = useDialog(open, onClose);
+  const titleId = useId();
   if (!open) return null;
   return (
     <div
@@ -742,17 +859,21 @@ export function Modal({
         ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === 'string' ? title : undefined}
+        aria-labelledby={titleId}
+        tabIndex={-1}
         className={cx(
           'flex max-h-[92vh] w-full flex-col rounded-t-2xl border border-line bg-white shadow-paper sm:rounded-2xl',
           wide ? 'sm:max-w-3xl' : 'sm:max-w-lg',
         )}
       >
         <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold">
+            {title}
+          </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink"
+            className="rounded p-1 text-ink-500 hover:bg-ink-100 hover:text-ink"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
@@ -815,7 +936,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = Date.now() + Math.random();
     setItems((x) => [...x, { id, text, tone }]);
-    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 4000);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 6000);
   }, []);
   return (
     <ToastCtx.Provider value={push}>

@@ -120,7 +120,8 @@ function Markdown({ text, onNavigate }: { text: string; onNavigate: () => void }
 
 function Typing() {
   return (
-    <span className="flex items-center gap-1 py-1" aria-label="Writing an answer">
+    <span className="flex items-center gap-1 py-1">
+      <span className="sr-only">Writing an answer</span>
       {[0, 150, 300].map((d) => (
         <span
           key={d}
@@ -244,7 +245,7 @@ export function Assistant() {
           type="button"
           onClick={() => setOpen(true)}
           className={cx(
-            'fixed right-4 z-40 flex items-center gap-3 rounded-full bg-night py-2 pl-2 pr-5 text-white shadow-[0_12px_32px_rgba(11,11,12,0.35)] ring-1 ring-white/10 transition hover:bg-night-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-night sm:right-6',
+            'fixed right-4 z-40 flex items-center gap-3 rounded-full bg-night py-2 pl-2 pr-5 text-white shadow-[0_12px_32px_rgba(11,11,12,0.35)] ring-1 ring-white/10 transition hover:bg-night-700 sm:right-6',
             raised ? 'bottom-24' : 'bottom-4 sm:bottom-6',
           )}
           aria-haspopup="dialog"
@@ -261,7 +262,7 @@ export function Assistant() {
           aria-label={ASSISTANT_NAME}
           className="assistant-panel fixed inset-0 z-50 flex flex-col overflow-hidden bg-white sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[410px] sm:rounded-[22px] sm:shadow-[0_24px_64px_rgba(11,11,12,0.3)] sm:ring-1 sm:ring-black/5"
         >
-          <header className="flex items-center gap-3 bg-night px-5 py-4 text-white">
+          <div className="flex items-center gap-3 bg-night px-5 py-4 text-white">
             <Avatar />
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-[17px] font-semibold">{ASSISTANT_NAME}</h2>
@@ -294,12 +295,17 @@ export function Assistant() {
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
-          </header>
+          </div>
 
           <div
             ref={scroller}
             className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-ink-50 px-4 py-5"
+            role="log"
+            aria-label="Conversation"
             aria-live="polite"
+            // Answers arrive word by word; screen readers wait and read the finished answer once.
+            aria-busy={busy}
+            tabIndex={0}
           >
             <div className="flex items-end gap-2">
               <Avatar size="sm" />
@@ -334,6 +340,7 @@ export function Assistant() {
               m.role === 'user' ? (
                 <div key={k} className="flex justify-end">
                   <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-night px-4 py-2.5 text-[15px] text-white">
+                    <span className="sr-only">You asked: </span>
                     {m.content}
                   </p>
                 </div>
@@ -365,7 +372,7 @@ export function Assistant() {
               maxLength={ASSISTANT_LIMITS.messageChars}
               placeholder="Ask about jobs, scholarships, CVs or plans"
               autoComplete="off"
-              className="min-w-0 flex-1 rounded-full border-2 border-ink-200 bg-white px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-ink-400 focus:border-night"
+              className="min-w-0 flex-1 rounded-full border-2 border-field bg-white px-4 py-3 text-[15px] text-ink outline-none transition placeholder:text-ink-500 focus:border-brand-600"
             />
             <button
               type="submit"

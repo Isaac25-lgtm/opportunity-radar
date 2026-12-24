@@ -136,7 +136,7 @@ function ConfigRow({ c, onSaved }: { c: any; onSaved: () => void }) {
           </Button>
         </div>
       )}
-      <p className="mt-1 text-xs text-ink-400">Updated {relTime(c.updated_at)}</p>
+      <p className="mt-1 text-xs text-ink-500">Updated {relTime(c.updated_at)}</p>
       {c.key === 'payments.enabled' && (
         <Alert tone="info" className="mt-2">
           Pesapal checkout stays disabled until merchant credentials are set as secrets and this switch is on.

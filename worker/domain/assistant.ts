@@ -53,6 +53,7 @@ const PAGES: Array<[string, string]> = [
   ['/sources', 'Where listings come from'],
   ['/privacy', 'Privacy notice'],
   ['/terms', 'Terms of use'],
+  ['/accessibility', 'Accessibility statement: keyboard and screen-reader use, and how to report a barrier'],
   ['/signup', 'Create a free account'],
   ['/signin', 'Sign in'],
   ['/app', 'Dashboard (signed in): top matches, deadlines, notifications'],

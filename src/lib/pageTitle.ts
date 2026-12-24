@@ -10,6 +10,7 @@ const TITLES: [prefix: string, title: string][] = [
   ['/contact', 'Contact us'],
   ['/privacy', 'Privacy policy'],
   ['/terms', 'Terms of use'],
+  ['/accessibility', 'Accessibility'],
   ['/sources', 'Our sources'],
   ['/opportunities', 'Browse opportunities'],
   ['/signin', 'Sign in'],

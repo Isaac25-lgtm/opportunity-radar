@@ -21,6 +21,7 @@ export default function Saved() {
         <Spinner />
       ) : data?.items.length ? (
         <div className="space-y-3">
+          <h2 className="sr-only">Your saved list</h2>
           {data.items.map((o) => (
             <OpportunityCard
               key={o.id}

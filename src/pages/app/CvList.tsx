@@ -79,6 +79,9 @@ export default function CvList() {
               <div key={c.id} className="group relative">
                 <Link
                   to={`/app/cvs/${c.id}/edit`}
+                  // Same link as the title below, so keyboard and screen-reader users meet it once.
+                  tabIndex={-1}
+                  aria-hidden
                   className="block overflow-hidden rounded-lg bg-white shadow-card ring-1 ring-ink-100 transition hover:shadow-paper"
                 >
                   <CvThumb data={c.data} template={c.template} maxHeight={360} />
@@ -96,11 +99,18 @@ export default function CvList() {
                       {c.target_opportunity_id && ' · tailored'}
                     </p>
                   </div>
-                  <div className="relative">
+                  <div
+                    className="relative"
+                    onKeyDown={(e) => e.key === 'Escape' && setMenu(null)}
+                    onBlur={(e) =>
+                      e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setMenu(null)
+                    }
+                  >
                     <button
-                      className="rounded p-1.5 text-ink-400 hover:bg-ink-100"
+                      className="rounded p-1.5 text-ink-500 hover:bg-ink-100"
                       onClick={() => setMenu(menu === c.id ? null : c.id)}
-                      aria-label="CV actions"
+                      aria-label={`Actions for ${c.title}`}
+                      aria-expanded={menu === c.id}
                     >
                       <MoreVertical className="h-5 w-5" />
                     </button>
@@ -299,6 +309,7 @@ function CreateModal({
           <button
             key={v}
             disabled={v === 'profile' && !hasProfile}
+            aria-pressed={from === v}
             onClick={() => {
               setFrom(v);
               if (v === 'academic_profile') setTemplate('academic');
@@ -316,9 +327,9 @@ function CreateModal({
       <p className="field-label mt-5">Template</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {CV_TEMPLATES.map((t) => (
-          <button key={t} onClick={() => setTemplate(t)} className="text-left">
+          <button key={t} onClick={() => setTemplate(t)} aria-pressed={template === t} className="text-left">
             <div
-              className={cx('overflow-hidden rounded ring-2', template === t ? 'ring-ink' : 'ring-ink-100')}
+              className={cx('overflow-hidden rounded ring-2', template === t ? 'ring-ink' : 'ring-ink-200')}
             >
               <CvThumb data={SAMPLE_CV} template={t} maxHeight={180} />
             </div>

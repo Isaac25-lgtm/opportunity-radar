@@ -184,7 +184,7 @@ export function OpportunityCard({
   linkBase?: string;
 }) {
   const dl = deadlineLabel(o.deadline_at, undefined, o.deadline_tz);
-  const tone = { bad: 'text-bad-700', warn: 'text-warn-700', ok: 'text-ink-600', muted: 'text-ink-400' }[
+  const tone = { bad: 'text-bad-700', warn: 'text-warn-700', ok: 'text-ink-600', muted: 'text-ink-500' }[
     dl.tone
   ];
   return (
@@ -200,7 +200,7 @@ export function OpportunityCard({
           <VerificationBadge state={o.display_state} />
           {o.match && <EligibilityBadge value={o.match.eligibility} />}
           {o.upcoming && <span className="chip bg-warn-50 text-warn-700">Not open yet</span>}
-          {o.is_demo && <span className="chip bg-warn-500 text-white">DEMO DATA</span>}
+          {o.is_demo && <span className="chip bg-warn-700 text-white">DEMO DATA</span>}
         </div>
         <h3 className="text-[17px] font-semibold leading-snug text-ink">
           <Link
@@ -240,7 +240,7 @@ export function OpportunityCard({
         {!o.match?.blocker && !o.match?.top_reason && o.summary && (
           <p className="mt-2 line-clamp-2 text-sm text-ink-500">{o.summary}</p>
         )}
-        <p className="mt-2 text-xs text-ink-400">
+        <p className="mt-2 text-xs text-ink-500">
           Source: {o.source.name} · checked {relTime(o.last_checked_at)}
           {o.match?.score !== undefined && o.match && (
             <span className="sm:hidden"> · Fit {o.match.score ?? '—'}/100</span>
@@ -252,8 +252,8 @@ export function OpportunityCard({
           {onSave && (
             <button
               onClick={() => onSave(o)}
-              className="rounded p-2 text-ink-400 hover:bg-brand-50 hover:text-brand-600"
-              aria-label={o.user_state === 'saved' ? 'Unsave' : 'Save'}
+              className="rounded p-2 text-ink-500 hover:bg-brand-50 hover:text-brand-600"
+              aria-label={`${o.user_state === 'saved' ? 'Remove from saved' : 'Save'}: ${o.title}`}
               title={o.user_state === 'saved' ? 'Saved' : 'Save'}
             >
               {o.user_state === 'saved' ? (
@@ -266,8 +266,8 @@ export function OpportunityCard({
           {onDismiss && (
             <button
               onClick={() => onDismiss(o)}
-              className="rounded p-2 text-ink-400 hover:bg-ink-100 hover:text-ink"
-              aria-label="Dismiss"
+              className="rounded p-2 text-ink-500 hover:bg-ink-100 hover:text-ink"
+              aria-label={`Not interested: ${o.title}`}
               title="Not interested"
             >
               <EyeOff className="h-5 w-5" />
@@ -303,7 +303,7 @@ export function MatchPanel({ m }: { m: MatchResult }) {
   if (m.gated)
     return (
       <div className="card p-5">
-        <h3 className="font-semibold">{label}</h3>
+        <h2 className="font-semibold">{label}</h2>
         <p className="mt-2 text-sm text-ink-600">
           Matching for this profile requires {m.upgrade_plan ? `the ${m.upgrade_plan} plan` : 'a higher plan'}
           .{' '}
@@ -317,7 +317,9 @@ export function MatchPanel({ m }: { m: MatchResult }) {
     <div className="card p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[13px] font-medium text-ink-500">Your {label.toLowerCase()}</p>
+          <h2 className="font-sans text-[13px] font-medium tracking-normal text-ink-500">
+            Your {label.toLowerCase()}
+          </h2>
           <div className="mt-2">
             <EligibilityBadge value={m.eligibility} long />
           </div>
@@ -399,7 +401,7 @@ function Section({
   const color = { ok: 'text-ok-700', warn: 'text-warn-700', bad: 'text-bad-700' }[tone];
   return (
     <div className="mt-4">
-      <h4 className={cx('text-sm font-semibold', color)}>{title}</h4>
+      <h3 className={cx('font-sans text-sm font-semibold tracking-normal', color)}>{title}</h3>
       <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-ink-700">{children}</ul>
     </div>
   );

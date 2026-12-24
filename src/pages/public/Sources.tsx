@@ -26,7 +26,7 @@ export default function Sources() {
         ) : (
           <div className="mt-8 space-y-4">
             {data.sources.map((s) => (
-              <div key={s.name} className={cx('card p-5', !s.enabled && 'opacity-60')}>
+              <div key={s.name} className={cx('card p-5', !s.enabled && 'bg-ink-50')}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="font-semibold">{s.name}</h2>
@@ -50,7 +50,7 @@ export default function Sources() {
                   {s.categories.map((c: keyof typeof CATEGORY_LABELS) => CATEGORY_LABELS[c] ?? c).join(', ')}{' '}
                   · {s.geography.join(', ')}
                 </p>
-                <p className="mt-1 text-xs text-ink-400">
+                <p className="mt-1 text-xs text-ink-500">
                   {s.open_items} open listing{s.open_items === 1 ? '' : 's'} ·{' '}
                   {s.automation === 'curated'
                     ? 'added and checked by hand'

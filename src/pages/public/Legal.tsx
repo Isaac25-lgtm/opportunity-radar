@@ -89,14 +89,58 @@ const TERMS: Array<[string, string[]]> = [
   ['Changes', ['We may update these terms and will show the date of the latest version on this page.']],
 ];
 
-export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
-  const sections = kind === 'privacy' ? PRIVACY : TERMS;
+// Say only what is checked. No claim of certification: that needs an independent audit.
+const ACCESSIBILITY: Array<[string, string[]]> = [
+  [
+    'Our aim',
+    [
+      'Everyone should be able to find and apply for opportunities, including people who are blind or have low vision, who are deaf or hard of hearing, who cannot use a mouse, or who find busy pages hard to follow. We work to meet the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. This is the standard used to judge websites under the Americans with Disabilities Act (ADA) in the United States and similar laws elsewhere.',
+    ],
+  ],
+  [
+    'What we do',
+    [
+      'Everything works with a keyboard. Press Tab to move and Enter to choose. The first Tab on each page offers “Skip to content”.',
+      'Pages have headings, labels and descriptions that screen readers can use, and new messages are read out.',
+      'Text and controls stand out clearly from the background, and meaning is never shown by colour alone.',
+      'Pages can be enlarged to 400% and work on small screens.',
+      'Moving photos can be paused, and movement is switched off if your device asks for less motion.',
+    ],
+  ],
+  [
+    'How we check',
+    [
+      'We test the site with automated accessibility tools, with a keyboard only, at phone width and enlarged. It has not yet been audited by an independent specialist or tested by a panel of people with disabilities.',
+    ],
+  ],
+  [
+    'Known limits',
+    [
+      'Official notices open on other organisations’ websites, which we do not control.',
+      'The live picture of your CV beside the editor is not read out by screen readers. The same content is in the form fields, and in the Word file or PDF you download.',
+      'PDF files are made by your browser, so how well they are tagged for screen readers depends on the browser. The Word file is often the better choice for sharing with a screen-reader user.',
+    ],
+  ],
+  [
+    'Tell us about a problem',
+    [
+      'If something is hard to use, write to us through the contact form and choose “Accessibility”. Tell us the page and what you were trying to do. We will also give you the information another way if you need it.',
+    ],
+  ],
+];
+
+const PAGES = {
+  privacy: { title: 'Privacy policy', sections: PRIVACY },
+  terms: { title: 'Terms of use', sections: TERMS },
+  accessibility: { title: 'Accessibility', sections: ACCESSIBILITY },
+};
+
+export default function Legal({ kind }: { kind: keyof typeof PAGES }) {
+  const { title, sections } = PAGES[kind];
   return (
     <section className="py-14">
       <article className="container-page max-w-3xl">
-        <h1 className="text-[34px] font-semibold sm:text-[42px]">
-          {kind === 'privacy' ? 'Privacy policy' : 'Terms of use'}
-        </h1>
+        <h1 className="text-[34px] font-semibold sm:text-[42px]">{title}</h1>
         <p className="mt-2 text-sm text-ink-500">Last updated {UPDATED}</p>
         {sections.map(([h, ps]) => (
           <section key={h} className="mt-8">

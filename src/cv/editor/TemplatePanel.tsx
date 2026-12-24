@@ -1,8 +1,8 @@
 import { ArrowLeft } from 'lucide-react';
 import { CV_TEMPLATE_LABELS, CV_TEMPLATES, type CvTemplate } from '../../../shared/constants';
 import { CvThumb } from '../../components/CvThumb';
-import { cx } from '../../components/ui';
-import { ACCENTS } from '../templates';
+import { cx, useDialog } from '../../components/ui';
+import { ACCENTS, ACCENT_NAMES } from '../templates';
 import { ScaledPage, type Cv } from './parts';
 
 /** Full-screen template and accent-colour picker with a live preview. */
@@ -19,8 +19,16 @@ export function TemplatePanel({
   onAccent: (a: string) => void;
   onAcademicOrder: () => void;
 }) {
+  const ref = useDialog(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-night-700 lg:flex-row">
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Templates"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex flex-col bg-night-700 lg:flex-row"
+    >
       <div className="flex max-h-[45vh] flex-col bg-night lg:max-h-none lg:w-[420px]">
         <div className="flex items-center justify-between px-6 py-4 text-white">
           <h2 className="text-lg font-bold">Templates</h2>
@@ -35,7 +43,7 @@ export function TemplatePanel({
           <p className="px-6 pb-3 text-sm text-ink-300">Plain has no accent colour.</p>
         ) : (
           <div className="flex items-center gap-2 px-6 pb-3">
-            {ACCENTS.map((a) => (
+            {ACCENTS.map((a, i) => (
               <button
                 key={a}
                 onClick={() => onAccent(a)}
@@ -44,7 +52,8 @@ export function TemplatePanel({
                   cv.data.accent === a && 'ring-2 ring-white',
                 )}
                 style={{ background: a }}
-                aria-label={`Accent colour ${a}`}
+                aria-label={`Accent colour: ${ACCENT_NAMES[i]}`}
+                title={ACCENT_NAMES[i]}
                 aria-pressed={cv.data.accent === a}
               />
             ))}
@@ -52,7 +61,7 @@ export function TemplatePanel({
         )}
         <div className="grid flex-1 grid-cols-3 gap-4 overflow-y-auto px-6 pb-6 lg:grid-cols-2">
           {CV_TEMPLATES.map((t) => (
-            <button key={t} onClick={() => onPick(t)} className="text-left">
+            <button key={t} onClick={() => onPick(t)} aria-pressed={cv.template === t} className="text-left">
               <div
                 className={cx(
                   'overflow-hidden rounded ring-2 ring-offset-2 ring-offset-night-700 transition',

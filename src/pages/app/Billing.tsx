@@ -27,6 +27,7 @@ export default function Billing() {
       <Progress
         value={limit < 0 ? 10 : (used / Math.max(1, limit)) * 100}
         className="mt-1"
+        label={label}
         tone={limit >= 0 && used >= limit ? 'bg-bad-500' : 'bg-ink'}
       />
     </div>
@@ -120,8 +121,14 @@ export default function Billing() {
           </p>
         </section>
       </div>
-      <section className="card mt-6 overflow-x-auto p-6">
-        <h2 className="text-lg font-semibold">Payment history</h2>
+      <section
+        className="card mt-6 overflow-x-auto p-6"
+        aria-labelledby="payment-history"
+        tabIndex={payments.length ? 0 : undefined}
+      >
+        <h2 id="payment-history" className="text-lg font-semibold">
+          Payment history
+        </h2>
         {payments.length ? (
           <table className="mt-3 w-full min-w-[560px] text-sm">
             <thead>

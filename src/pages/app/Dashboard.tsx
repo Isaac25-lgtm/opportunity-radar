@@ -188,7 +188,7 @@ export default function Dashboard() {
                   title={PROFILE_META[t].title}
                   value={`${p.completeness}%`}
                 >
-                  <Progress value={p.completeness} />
+                  <Progress value={p.completeness} label={`${PROFILE_META[t].title} completeness`} />
                   <p className="mt-3 text-[13.5px] text-ink-500">
                     {p.missing.length ? `Add: ${p.missing.slice(0, 3).join(', ')}` : 'Complete'}
                   </p>
@@ -346,7 +346,7 @@ export default function Dashboard() {
                 <p className="font-semibold">CV Builder</p>
                 <p className="text-sm text-ink-500">Create, tailor and download your CVs</p>
               </div>
-              <ArrowRight className="ml-auto h-5 w-5 text-ink-400" />
+              <ArrowRight className="ml-auto h-5 w-5 text-ink-500" />
             </Link>
           </aside>
         </div>

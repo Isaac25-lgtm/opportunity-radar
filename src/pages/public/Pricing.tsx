@@ -13,13 +13,13 @@ import { Alert, Spinner } from '../../components/ui';
 export function PlanValue({ k, v }: { k: keyof Entitlements; v: Entitlements[keyof Entitlements] }) {
   if (typeof v === 'boolean')
     return v ? (
-      <Check className="mx-auto h-5 w-5 text-ok-500" aria-label="Included" />
+      <Check className="mx-auto h-5 w-5 text-ok-500" role="img" aria-label="Included" />
     ) : (
-      <Minus className="mx-auto h-5 w-5 text-ink-300" aria-label="Not included" />
+      <Minus className="mx-auto h-5 w-5 text-ink-500" role="img" aria-label="Not included" />
     );
   if (Array.isArray(v)) return <span className="capitalize">{v.join(', ')}</span>;
   if (k === 'ai_requests_per_month' && v === 0)
-    return <Minus className="mx-auto h-5 w-5 text-ink-300" aria-label="Not included" />;
+    return <Minus className="mx-auto h-5 w-5 text-ink-500" role="img" aria-label="Not included" />;
   return <>{formatLimit(v as number)}</>;
 }
 
@@ -46,10 +46,14 @@ export default function Pricing() {
           </Alert>
         )}
         <div className="mt-10">
+          <h2 className="sr-only">Plans</h2>
           <PlanCards plans={data.plans} />
         </div>
-        <div className="mt-16 overflow-x-auto">
-          <h2 className="mb-4 text-2xl font-semibold">Compare plans</h2>
+        <h2 id="compare" className="mb-4 mt-16 text-2xl font-semibold">
+          Compare plans
+        </h2>
+        {/* Focusable, so the arrow keys can scroll it sideways on a small screen. */}
+        <div className="overflow-x-auto" role="region" aria-labelledby="compare" tabIndex={0}>
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
               <tr className="border-b border-ink-200">

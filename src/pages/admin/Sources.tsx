@@ -80,7 +80,7 @@ export default function Sources() {
                 <p className="text-xs text-ink-500">
                   {s.owner} · every {Math.round(s.refresh_minutes / 60)}h
                 </p>
-                {s.notes && <p className="mt-1 max-w-sm text-xs text-ink-400">{s.notes}</p>}
+                {s.notes && <p className="mt-1 max-w-sm text-xs text-ink-500">{s.notes}</p>}
               </Td>
               <Td>
                 <p>{s.source_type}</p>

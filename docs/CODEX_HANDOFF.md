@@ -94,6 +94,11 @@ dropped read is retried once (saves never are); page titles; plainer wording.
   it that way: a caching worker could bring back the "Something went wrong" bug.
 - Switched on per device in Settings or from the "Never miss a deadline" card. Signing out switches the device off. iPhones need "Add to Home Screen" first.
 
+## 4c. Accessibility
+
+Target WCAG 2.2 AA, the standard behind the ADA. The rules for new code, the checker (`node scripts/a11y.mjs <address>`) and what is still open are in
+[ACCESSIBILITY.md](ACCESSIBILITY.md). Run the checker on the preview before each release. Never write "certified" on the site.
+
 ## 5. How it was checked
 
 | Check                                                   | Result                                                                                           |
@@ -119,7 +124,7 @@ For the next engineer:
 3. The Python AI service in `ai-service/` is tested but not hosted, and nothing depends on it.
 4. `.github` has no CI workflow; `npx vitest run` is the check to automate.
 
-**To release:** `npx vite build` → `npx wrangler versions upload` → check the preview URL → `npx wrangler versions deploy <id>@100% --yes`
+**To release:** `npx vite build` → `npx wrangler versions upload` → check the preview URL (and `node scripts/a11y.mjs <preview URL>`) → `npx wrangler versions deploy <id>@100% --yes`
 → push to `main`. Apply migrations before the deploy and keep them additive.
 
 ---

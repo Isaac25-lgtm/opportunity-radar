@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { rid } from '../../../shared/cv';
 import { Button, TextArea, TextInput, cx } from '../../components/ui';
 
@@ -31,6 +31,7 @@ export function Items<T extends { id: string }>({
   addLabel: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null); // takes the focus when an entry is deleted
   const set = (id: string, k: keyof T, v: unknown) =>
     onChange(items.map((it) => (it.id === id ? { ...it, [k]: v } : it)));
   const move = (i: number, d: -1 | 1) => {
@@ -50,32 +51,35 @@ export function Items<T extends { id: string }>({
               onClick={() => setOpen(open === it.id ? null : it.id)}
               aria-expanded={open === it.id}
             >
-              <p className={cx('truncate font-semibold', !title(it) && 'text-ink-400')}>
+              <p className={cx('truncate font-semibold', !title(it) && 'text-ink-500')}>
                 {title(it) || '(Not specified)'}
               </p>
-              {subtitle && subtitle(it) && <p className="truncate text-sm text-ink-400">{subtitle(it)}</p>}
+              {subtitle && subtitle(it) && <p className="truncate text-sm text-ink-500">{subtitle(it)}</p>}
             </button>
             <div className="flex items-center pr-2">
               <button
                 onClick={() => move(i, -1)}
                 disabled={i === 0}
-                className="rounded p-1.5 text-ink-400 hover:text-ink disabled:opacity-30"
-                aria-label="Move up"
+                className="rounded p-1.5 text-ink-500 hover:text-ink disabled:opacity-30"
+                aria-label={`Move up: ${title(it) || `entry ${i + 1}`}`}
               >
                 <ChevronUp className="h-4 w-4" />
               </button>
               <button
                 onClick={() => move(i, 1)}
                 disabled={i === items.length - 1}
-                className="rounded p-1.5 text-ink-400 hover:text-ink disabled:opacity-30"
-                aria-label="Move down"
+                className="rounded p-1.5 text-ink-500 hover:text-ink disabled:opacity-30"
+                aria-label={`Move down: ${title(it) || `entry ${i + 1}`}`}
               >
                 <ChevronDown className="h-4 w-4" />
               </button>
               <button
-                onClick={() => onChange(items.filter((x) => x.id !== it.id))}
-                className="rounded p-1.5 text-ink-400 hover:text-bad-500"
-                aria-label="Delete entry"
+                onClick={() => {
+                  onChange(items.filter((x) => x.id !== it.id));
+                  addButton.current?.focus();
+                }}
+                className="rounded p-1.5 text-ink-500 hover:text-bad-700"
+                aria-label={`Delete: ${title(it) || `entry ${i + 1}`}`}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -123,6 +127,7 @@ export function Items<T extends { id: string }>({
         </div>
       ))}
       <button
+        ref={addButton}
         onClick={() => {
           const b = blank();
           onChange([...items, b]);
@@ -176,7 +181,7 @@ export function LevelItems({
                 onChange(items.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))
               }
               className="input flex-1 py-2.5"
-              aria-label="Name"
+              aria-label={`Name of entry: ${s.name || 'new'}`}
             />
             <select
               value={s.level}
@@ -184,7 +189,7 @@ export function LevelItems({
                 onChange(items.map((x) => (x.id === s.id ? { ...x, level: e.target.value } : x)))
               }
               className="input w-40 py-2.5"
-              aria-label="Level"
+              aria-label={`Level for ${s.name || 'new entry'}`}
             >
               <option value="">Level (optional)</option>
               {levels.map((l) => (
@@ -193,7 +198,7 @@ export function LevelItems({
             </select>
             <button
               onClick={() => onChange(items.filter((x) => x.id !== s.id))}
-              className="rounded p-2 text-ink-400 hover:text-bad-500"
+              className="rounded p-2 text-ink-500 hover:text-bad-700"
               aria-label={`Remove ${s.name}`}
             >
               <Trash2 className="h-4 w-4" />

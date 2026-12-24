@@ -155,7 +155,7 @@ function GoogleSignIn({ next, terms }: { next: string; terms?: boolean }) {
           .
         </p>
       )}
-      <div className="my-5 flex items-center gap-3 text-[13px] text-ink-400" aria-hidden>
+      <div className="my-5 flex items-center gap-3 text-[13px] text-ink-500" aria-hidden>
         <span className="h-px flex-1 bg-line" /> or use your email <span className="h-px flex-1 bg-line" />
       </div>
     </div>

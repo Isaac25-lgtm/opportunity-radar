@@ -48,7 +48,7 @@ function PrintView({ id }: { id: string }) {
   if (!cv) return <Spinner className="min-h-screen" />;
   const plain = cv.template === 'plain';
   return (
-    <div className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
+    <main id="main" tabIndex={-1} className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
       {plain && <PlainPageStyle name={cv.data.personal.fullName} label="CV" />}
       <div className="no-print mx-auto mb-4 flex max-w-[794px] items-center justify-between px-2">
         <p className="text-sm text-ink-600">
@@ -62,6 +62,6 @@ function PrintView({ id }: { id: string }) {
       <div className={cx('mx-auto w-[794px] shadow-paper print:shadow-none', plain && 'print:w-auto')}>
         <CvDocument data={cv.data} template={cv.template} />
       </div>
-    </div>
+    </main>
   );
 }

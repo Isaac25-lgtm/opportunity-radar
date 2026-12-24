@@ -129,7 +129,7 @@ export function Popups() {
               <span className="mt-1 line-clamp-2 block text-[13px] leading-snug text-ink-500">{n.body}</span>
             </button>
             <button
-              className="-mr-1 -mt-1 rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink"
+              className="-mr-1 -mt-1 rounded-lg p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink"
               aria-label={`Close: ${n.title}`}
               onClick={() => setCards((x) => x.filter((c) => c.id !== n.id))}
             >

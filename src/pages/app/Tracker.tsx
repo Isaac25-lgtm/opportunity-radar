@@ -95,7 +95,12 @@ export default function Tracker() {
       {loading ? (
         <Spinner />
       ) : (
-        <div className="-mx-4 overflow-x-auto px-4 pb-4">
+        <div
+          className="-mx-4 overflow-x-auto px-4 pb-4"
+          role="region"
+          aria-label="Applications by stage"
+          tabIndex={0}
+        >
           <div className="grid min-w-[1040px] grid-cols-6 gap-3">
             {COLUMNS.map((col) => {
               const items = (data?.applications ?? []).filter((a) => col.statuses.includes(a.status));
@@ -116,7 +121,7 @@ export default function Tracker() {
                           <p className="mt-0.5 truncate text-xs text-ink-500">{a.organization}</p>
                         )}
                         {col.key === 'closed' && (
-                          <p className="mt-1 text-xs text-ink-400">{APPLICATION_STATUS_LABELS[a.status]}</p>
+                          <p className="mt-1 text-xs text-ink-500">{APPLICATION_STATUS_LABELS[a.status]}</p>
                         )}
                         {(a.follow_up_at || a.deadline_at) && (
                           <p className="mt-2 flex items-center gap-1 text-xs text-warn-700">

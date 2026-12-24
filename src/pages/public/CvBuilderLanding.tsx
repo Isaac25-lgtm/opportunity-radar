@@ -79,7 +79,7 @@ export default function CvBuilderLanding() {
             return (
               <div key={t as string}>
                 <Icon className="h-8 w-8 text-ink-700" />
-                <h3 className="mt-4 text-lg font-semibold">{t as string}</h3>
+                <h2 className="mt-4 text-lg font-semibold">{t as string}</h2>
                 <p className="mt-2 text-[15px] text-ink-600">{d as string}</p>
               </div>
             );

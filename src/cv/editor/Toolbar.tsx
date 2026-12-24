@@ -42,7 +42,7 @@ export function Toolbar({
           <History className="h-5 w-5" />
         </button>
       </div>
-      <div className="relative flex">
+      <div className="relative flex" onKeyDown={(e) => menu && e.key === 'Escape' && setMenu(false)}>
         <Button
           loading={exporting === 'pdf'}
           onClick={() => onExport('pdf')}

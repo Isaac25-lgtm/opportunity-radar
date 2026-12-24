@@ -85,7 +85,7 @@ export default function ProfileEditor() {
             <span className="font-semibold">Profile completeness</span>
             <span className="font-semibold">{completeness.score}%</span>
           </div>
-          <Progress value={completeness.score} />
+          <Progress value={completeness.score} label="Profile completeness" />
           {completeness.missing.length > 0 && (
             <p className="mt-1 text-xs text-ink-500">Next: {completeness.missing.slice(0, 3).join(', ')}</p>
           )}

@@ -9,9 +9,16 @@
   body {
     @apply bg-white font-sans text-[15.5px] leading-[1.6] text-ink antialiased;
   }
+  /* Blue ring with a white gap, so it shows on white pages, dark panels and photos alike. */
   :focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 3px solid #2563eb;
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  /* Focus moves here after a page change, for screen readers; it is not a control. */
+  main:focus-visible {
+    outline: none;
+    box-shadow: none;
   }
   h1,
   h2,
@@ -80,10 +87,10 @@
     @apply mb-1.5 block text-[13px] font-medium text-ink-700;
   }
   .input {
-    @apply block w-full rounded-[10px] border border-ink-200 bg-white px-3.5 py-2.5 text-[15px] text-ink shadow-soft transition-colors placeholder:text-ink-400 focus:border-ink-700 focus:outline-none focus:ring-2 focus:ring-ink/10;
+    @apply block w-full rounded-[10px] border border-field bg-white px-3.5 py-2.5 text-[15px] text-ink shadow-soft transition-colors placeholder:text-ink-500 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600;
   }
   .input-error {
-    @apply border-bad-500 focus:border-bad-500 focus:ring-bad-500/15;
+    @apply border-bad-500 focus:border-bad-500 focus:ring-bad-500;
   }
   .card {
     @apply rounded-2xl border border-line bg-white shadow-panel;
@@ -95,7 +102,7 @@
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
   }
   .link {
-    @apply font-medium text-brand-600 underline-offset-2 hover:underline;
+    @apply font-medium text-brand-600 underline underline-offset-2 hover:text-brand-800;
   }
   .prose-plain {
     @apply whitespace-pre-line break-words text-[15px] leading-relaxed text-ink-700;
@@ -112,9 +119,15 @@
     transform: translateY(-10px);
   }
 }
+/* For people who asked their device for less motion. */
 @media (prefers-reduced-motion: reduce) {
-  .popup-in {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

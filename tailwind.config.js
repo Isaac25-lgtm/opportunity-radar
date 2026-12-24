@@ -43,6 +43,8 @@ export default {
         },
         night: { DEFAULT: '#0b0b0c', 800: '#141416', 700: '#1c1c1f', 600: '#2a2a2e' },
         line: '#ececec',
+        // Edges of form fields and switches: 3:1 against white, so people with low vision can find them (WCAG 1.4.11).
+        field: '#8c8c93',
         ok: { 50: '#ecfdf3', 500: '#16a34a', 700: '#15803d' },
         warn: { 50: '#fffbeb', 500: '#d97706', 700: '#b45309' },
         bad: { 50: '#fef2f2', 500: '#dc2626', 700: '#b91c1c' },

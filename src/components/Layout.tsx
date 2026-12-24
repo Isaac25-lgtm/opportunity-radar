@@ -16,7 +16,7 @@ import {
   X,
   ListChecks,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
@@ -75,6 +75,22 @@ export function Logo({
   );
 }
 
+/** Escape closes an open menu and puts the focus back on its button. */
+function useEscape(open: boolean, close: () => void, button: RefObject<HTMLButtonElement>) {
+  const fn = useRef(close);
+  fn.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      fn.current();
+      button.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, button]);
+}
+
 const PUBLIC_NAV = [
   { to: '/cv-builder', label: 'CV Builder' },
   { to: '/opportunities', label: 'Opportunities' },
@@ -86,6 +102,8 @@ const PUBLIC_NAV = [
 export function PublicHeader() {
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEscape(open, () => setOpen(false), button);
   const loc = useLocation();
   useEffect(() => {
     setOpen(false);
@@ -130,6 +148,7 @@ export function PublicHeader() {
           )}
         </div>
         <button
+          ref={button}
           className="rounded p-2 text-ink-700 lg:hidden"
           onClick={() => setOpen((v) => !v)}
           aria-label="Menu"
@@ -198,6 +217,7 @@ export function PublicFooter() {
         ['Contact us', '/contact'],
         ['Privacy policy', '/privacy'],
         ['Terms of use', '/terms'],
+        ['Accessibility', '/accessibility'],
       ],
     ],
   ];
@@ -213,7 +233,7 @@ export function PublicFooter() {
         </div>
         {cols.map(([title, links]) => (
           <div key={title}>
-            <h3 className="font-sans text-[13px] font-medium tracking-normal text-brand-600">{title}</h3>
+            <h2 className="font-sans text-[13px] font-medium tracking-normal text-brand-600">{title}</h2>
             <ul className="mt-3 space-y-2">
               {links.map(([l, to]) => (
                 <li key={to}>
@@ -236,17 +256,24 @@ export function PublicFooter() {
   );
 }
 
+/** First stop for the Tab key on every page: past the menu, straight to the content. */
+export function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[70] focus:rounded-[10px] focus:bg-white focus:px-4 focus:py-2 focus:font-medium focus:text-ink"
+    >
+      Skip to content
+    </a>
+  );
+}
+
 export function PublicLayout() {
   return (
     <div className="flex min-h-screen flex-col">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:shadow"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <PublicHeader />
-      <main id="main" className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1">
         <Outlet />
       </main>
       <PublicFooter />
@@ -268,7 +295,9 @@ function UserMenu() {
   const { me, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const nav = useNavigate();
+  useEscape(open, () => setOpen(false), button);
   useEffect(() => {
     const f = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener('mousedown', f);
@@ -283,23 +312,29 @@ function UserMenu() {
   ];
   if (me.user.role === 'admin') items.push(['Admin console', '/admin', Shield]);
   return (
-    <div className="relative" ref={ref}>
+    <div
+      className="relative"
+      ref={ref}
+      // Tabbing out of the menu closes it, so it never covers what has the focus.
+      onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+    >
       <button
+        ref={button}
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-2 rounded-full p-1 pr-2 hover:bg-ink-100"
-        aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white">
+        <span className="sr-only">Account menu for {me.user.name}</span>
+        <span
+          aria-hidden
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-white"
+        >
           {initials(me.user.name)}
         </span>
         <ChevronDown className="h-4 w-4 text-ink-500" />
       </button>
       {open && (
-        <div
-          role="menu"
-          className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-white py-1 shadow-card"
-        >
+        <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-white py-1 shadow-card">
           <div className="border-b border-ink-100 px-4 py-3">
             <p className="truncate text-sm font-semibold">{me.user.name}</p>
             <p className="truncate text-xs text-ink-500">{me.user.email}</p>
@@ -309,22 +344,20 @@ function UserMenu() {
             <Link
               key={to}
               to={to}
-              role="menuitem"
               onClick={() => setOpen(false)}
               className="flex items-center gap-3 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
             >
-              <Icon className="h-4 w-4 text-ink-400" /> {l}
+              <Icon className="h-4 w-4 text-ink-500" /> {l}
             </Link>
           ))}
           <button
-            role="menuitem"
             onClick={async () => {
               await signOut();
               nav('/');
             }}
             className="flex w-full items-center gap-3 border-t border-ink-100 px-4 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50"
           >
-            <LogOut className="h-4 w-4 text-ink-400" /> Sign out
+            <LogOut className="h-4 w-4 text-ink-500" /> Sign out
           </button>
         </div>
       )}
@@ -335,6 +368,8 @@ function UserMenu() {
 export function AppHeader() {
   const { me } = useAuth();
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEscape(open, () => setOpen(false), button);
   const loc = useLocation();
   useEffect(() => {
     setOpen(false);
@@ -377,6 +412,7 @@ export function AppHeader() {
           </Link>
           <UserMenu />
           <button
+            ref={button}
             className="rounded p-2 text-ink-700 md:hidden"
             onClick={() => setOpen((v) => !v)}
             aria-label="Menu"
@@ -427,8 +463,9 @@ export function AppLayout() {
   return (
     <RequireAuth>
       <div className="min-h-screen bg-ink-50">
+        <SkipLink />
         <AppHeader />
-        <main id="main" className={home ? undefined : 'container-page py-6 sm:py-8'}>
+        <main id="main" tabIndex={-1} className={home ? undefined : 'container-page py-6 sm:py-8'}>
           <Outlet />
         </main>
         {home && <PublicFooter />}

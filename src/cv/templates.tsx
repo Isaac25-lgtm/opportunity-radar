@@ -5,7 +5,7 @@ import { PlainCv } from './plain';
 
 export const ACCENTS = [
   '#1e3a5f',
-  '#1a91f0',
+  '#1271c8',
   '#0f766e',
   '#2f7d32',
   '#8b1e3f',
@@ -13,6 +13,8 @@ export const ACCENTS = [
   '#b45309',
   '#1e2532',
 ];
+/** Said by screen readers, in the same order. */
+export const ACCENT_NAMES = ['navy', 'blue', 'teal', 'green', 'burgundy', 'purple', 'amber', 'near black'];
 
 /** Splits free text into bullet items (lines starting with -, •, *) and paragraphs. */
 function RichText({ text, style }: { text: string; style?: CSSProperties }) {
@@ -249,9 +251,9 @@ function Modern({ d }: { d: CvData }) {
           printColorAdjust: 'exact',
         }}
       >
-        <div style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word' }}>
+        <h1 style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.15, wordBreak: 'break-word' }}>
           {d.personal.fullName || 'Your Name'}
-        </div>
+        </h1>
         {d.personal.headline && (
           <div
             style={{
@@ -382,9 +384,9 @@ function Ats({ d }: { d: CvData }) {
   return (
     <div className="cv-paper" style={{ padding: '48px 56px', fontFamily: t.font }}>
       <header style={{ marginBottom: 18 }}>
-        <div style={{ fontSize: 26, fontWeight: 700, color: '#1e2532' }}>
+        <h1 style={{ fontSize: 26, fontWeight: 700, color: '#1e2532' }}>
           {d.personal.fullName || 'Your Name'}
-        </div>
+        </h1>
         {d.personal.headline && (
           <div style={{ fontSize: 13.5, color: '#303848', marginTop: 2 }}>{d.personal.headline}</div>
         )}
@@ -435,9 +437,9 @@ function Academic({ d }: { d: CvData }) {
   return (
     <div className="cv-paper" style={{ padding: '52px 60px', fontFamily: t.font }}>
       <header style={{ textAlign: 'center', marginBottom: 20 }}>
-        <div style={{ fontSize: 27, fontWeight: 700, color: '#1e2532' }}>
+        <h1 style={{ fontSize: 27, fontWeight: 700, color: '#1e2532' }}>
           {d.personal.fullName || 'Your Name'}
-        </div>
+        </h1>
         {d.personal.headline && (
           <div style={{ fontSize: 13, color: '#303848', marginTop: 3, fontStyle: 'italic' }}>
             {d.personal.headline}

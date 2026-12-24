@@ -150,7 +150,7 @@ export default function Overview() {
                 )}
               </div>
               <p className="mt-1 whitespace-pre-line text-ink-700">{m.message}</p>
-              <p className="text-xs text-ink-400">{relTime(m.created_at)}</p>
+              <p className="text-xs text-ink-500">{relTime(m.created_at)}</p>
             </li>
           ))}
           {!msgs.data?.messages.length && <li className="text-ink-500">No messages.</li>}

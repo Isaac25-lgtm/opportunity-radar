@@ -39,7 +39,7 @@ export default function LetterPrint() {
     );
   if (!letter) return <Spinner className="min-h-screen" />;
   return (
-    <div className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
+    <main id="main" tabIndex={-1} className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
       <PlainPageStyle name={letterName(letter.body)} label={letterLabel(letter.title)} />
       <div className="no-print mx-auto mb-4 flex max-w-[794px] items-center justify-between px-2">
         <p className="text-sm text-ink-600">
@@ -52,6 +52,6 @@ export default function LetterPrint() {
       <div className="mx-auto w-[794px] shadow-paper print:w-auto print:shadow-none">
         <LetterDocument body={letter.body} />
       </div>
-    </div>
+    </main>
   );
 }

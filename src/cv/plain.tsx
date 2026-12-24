@@ -128,9 +128,9 @@ export function PlainCv({ d, sections }: { d: CvData; sections: CvSectionKey[] }
   return (
     <div className="cv-paper cv-plain" style={{ ...PAGE, fontSize: 13.3, lineHeight: 1.36 }}>
       <header style={{ textAlign: 'center', marginBottom: 6 }}>
-        <div style={{ fontSize: 23, fontWeight: 700, textTransform: 'uppercase', lineHeight: 1.25 }}>
+        <h1 style={{ fontSize: 23, fontWeight: 700, textTransform: 'uppercase', lineHeight: 1.25 }}>
           {p.fullName || 'Your Name'}
-        </div>
+        </h1>
         {p.headline && <div style={{ fontStyle: 'italic', color: SOFT }}>{p.headline}</div>}
         {contact.length > 0 && (
           <div style={{ overflowWrap: 'anywhere' }}>
