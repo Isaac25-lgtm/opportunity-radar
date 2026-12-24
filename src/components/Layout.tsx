@@ -400,15 +400,14 @@ export function AppHeader() {
           </nav>
         </div>
         <div className="flex items-center gap-1">
-          <Link
-            to="/app/notifications"
-            className="relative rounded-full p-2 text-ink-600 hover:bg-ink-100"
-            aria-label={`Notifications${me.unread ? ` (${me.unread} unread)` : ''}`}
-          >
+          <Link to="/app/notifications" className="relative rounded-full p-2 text-ink-600 hover:bg-ink-100">
             <Bell className="h-5 w-5" />
+            {/* Real text, not a label: a label must repeat the number exactly as it is shown. */}
+            <span className="sr-only">Notifications </span>
             {!!me.unread && (
               <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-bad-500 px-1 text-[10px] font-semibold text-white">
                 {me.unread > 9 ? '9+' : me.unread}
+                <span className="sr-only"> unread</span>
               </span>
             )}
           </Link>

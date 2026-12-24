@@ -10,7 +10,7 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `b410924a-1211-4942-bd90-7d6ac4225f24` at 100%                                                            |
+| Live Worker version | `95c40d3f-9d08-4a47-8a75-b1874f3c006b` at 100%                                                            |
 | Rollback version    | `29615b9f-db45-485e-8842-d19dcb6e7bad`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
 | Migrations          | `0001` to `0011` applied to production, all additive                                                      |
 | Tests               | 515 passing (Vitest). They need no local server: `npx vitest run`                                         |
