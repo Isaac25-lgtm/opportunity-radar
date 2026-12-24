@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: 'dist',
+    // Keep in step with public/_headers. (Was "assets": some browsers hold wrong copies under that name.)
+    assetsDir: 'static',
     sourcemap: false,
     chunkSizeWarningLimit: 900,
   },

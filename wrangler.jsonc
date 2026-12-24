@@ -9,7 +9,10 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    // Paths with no file go to the Worker, which serves the app for pages and a real 404 for missing files.
+    // Do not use "single-page-application": during a deployment it answers a new script name with
+    // index.html, and browsers keep that wrong answer.
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*", "/__scheduled"],
   },
   "observability": { "enabled": true },

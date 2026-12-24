@@ -176,8 +176,16 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
     if (env.ASSETS) {
-      const res = await env.ASSETS.fetch(request);
+      // Only paths with no matching file arrive here. A missing file must be an honest 404 that nobody
+      // keeps: during a deployment a browser can ask for a new script before every server has it.
+      if (/^\/(static|assets)\/|\.[a-z0-9]{2,5}$/i.test(url.pathname))
+        return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      if (request.method !== 'GET' && request.method !== 'HEAD')
+        return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+      // Everything else is a page of the app.
+      const res = await env.ASSETS.fetch(new Request(new URL('/', url), { method: request.method }));
       const h = new Headers(res.headers);
+      h.set('Cache-Control', 'public, max-age=0, must-revalidate');
       h.set('X-Content-Type-Options', 'nosniff');
       h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
       h.set('X-Frame-Options', 'DENY');
