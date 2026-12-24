@@ -1,11 +1,12 @@
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PROFILE_TYPES, type ProfileType } from '../../../shared/constants';
 import { countryCode, currencyOfCountry } from '../../../shared/currency';
 import { profileCompleteness } from '../../../shared/completeness';
 import { FormSections } from '../../components/FormBuilder';
 import { Button, ErrorAlert, Progress, Spinner, useConfirm, useToast } from '../../components/ui';
+import { useUnsaved } from '../../components/Unsaved';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useMoney } from '../../lib/money';
@@ -28,6 +29,7 @@ export default function ProfileEditor() {
   useEffect(() => {
     if (!valid) return;
     setData(null);
+    setDirty(false);
     api
       .get(`/profiles/${type}`)
       .then((r) => {
@@ -37,13 +39,10 @@ export default function ProfileEditor() {
       .catch(setErr);
   }, [type, valid]);
 
-  useEffect(() => {
-    const f = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', f);
-    return () => window.removeEventListener('beforeunload', f);
-  }, [dirty]);
+  const unsaved = useUnsaved(dirty);
+  // Typing goes on while a save is on its way: what was sent and what is on screen can differ.
+  const latest = useRef(data);
+  latest.current = data;
 
   const completeness = useMemo(
     () => (data ? profileCompleteness(type, data) : { score: 0, missing: [] }),
@@ -65,9 +64,11 @@ export default function ProfileEditor() {
       const sizes = data.preferred_contract_min || data.preferred_contract_max;
       const next = sizes ? shown : data;
       await api.put(`/profiles/${type}`, { data: next });
-      setData(next);
+      // Keep anything typed since; only an untouched form counts as saved.
+      const untouched = latest.current === data;
+      if (untouched) setData(next);
       setExists(true);
-      setDirty(false);
+      if (untouched) setDirty(false);
       await refresh();
       // The country may have changed.
       void money.reload();
@@ -82,6 +83,7 @@ export default function ProfileEditor() {
   return (
     <div className="mx-auto max-w-4xl pb-24">
       {dialog}
+      {unsaved.dialog}
       <Link
         to="/app/profiles"
         className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink"
@@ -134,6 +136,7 @@ export default function ProfileEditor() {
                 )
                   return;
                 await api.del(`/profiles/${type}`);
+                unsaved.release();
                 await refresh();
                 toast('Profile deleted', 'info');
                 nav('/app/profiles');

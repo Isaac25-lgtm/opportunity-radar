@@ -169,7 +169,8 @@ export async function processMatchAlerts(env: Env, now = new Date(), maxOpps = 2
           ),
           env.DB.prepare(
             `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
-             VALUES (?, ?, 'new_match', ?, ?, ?, ?, ?, ?)`,
+             SELECT ?1, ?2, 'new_match', ?3, ?4, ?5, ?6, ?7, ?8
+             WHERE NOT EXISTS (SELECT 1 FROM user_opportunity WHERE user_id = ?2 AND opportunity_id = ?6 AND state = 'dismissed')`,
           ).bind(
             notifId,
             p.user_id,
@@ -466,6 +467,10 @@ export async function tidyUp(env: Env, now = new Date()) {
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(ts),
     env.DB.prepare('DELETE FROM password_resets WHERE expires_at < ?').bind(ts),
     env.DB.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(old),
+    // People delete for good now; these are rows that were only hidden by earlier versions.
+    ...['cover_letters', 'applications', 'documents', 'cvs', 'profiles'].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL`),
+    ),
   ]);
   await setConfig(env, 'housekeeping.day', day, null);
   return { ok: true };

@@ -20,6 +20,7 @@ type Place = {
   country: string | null;
   rates: Rates;
   as_of: string | null;
+  signed_in?: boolean;
 };
 const DOLLARS: Place = {
   currency: 'USD',
@@ -76,7 +77,8 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     try {
       const p = await api.get<Place>('/public/money');
       if (mine !== call.current) return;
-      const own = stored.get();
+      // An account follows its own setting, never what somebody chose here while signed out.
+      const own = p.signed_in ? null : stored.get();
       setPlace(p.source !== 'chosen' && own && p.rates[own] ? { ...p, currency: own, source: 'chosen' } : p);
     } catch {
       /* Dollars stay: that is what the prices are in. */
@@ -97,7 +99,6 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
     async (currency: string | null) => {
       if (userId) {
         await api.patch('/auth/me', { currency });
-        stored.set(null);
       } else stored.set(currency);
       call.current++;
       setPlace((p) => ({

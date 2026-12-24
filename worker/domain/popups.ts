@@ -7,15 +7,15 @@ import { DEFAULT_TZ, inQuietHours, localHour } from './alerts';
 type Notice = { kind: string; title: string; body: string; link: string | null; created_at: string };
 
 /** One pop-up per visit: the alert itself, or a short list when there are several. */
-export function popUpFor(items: Notice[]): PopUp {
+export function popUpFor(items: Notice[], total = items.length): PopUp {
   if (items.length === 1) {
     const [n] = items;
     return { title: n.title, body: n.body.slice(0, 200), url: n.link ?? '/app/notifications', tag: 'alert' };
   }
   const lines = items.slice(0, 3).map((n) => n.title.slice(0, 90));
-  if (items.length > 3) lines.push(`and ${items.length - 3} more`);
+  if (total > 3) lines.push(`and ${total - 3} more`);
   return {
-    title: `${items.length} new alerts`,
+    title: `${total} new alerts`,
     body: lines.join('\n'),
     url: '/app/notifications',
     tag: 'alert',
@@ -23,6 +23,8 @@ export function popUpFor(items: Notice[]): PopUp {
 }
 
 const DAY = 24 * 60;
+/** Minutes between match pop-ups. A little under a day and a week, so the time of day does not drift later. */
+const WAIT: Record<string, number> = { instant: 0, daily: DAY - 60, weekly: 7 * DAY - 60 };
 
 /**
  * Send new notifications to people's devices. Deadlines, follow-ups and changes go out at once; new matches
@@ -46,11 +48,10 @@ export async function sendPopUps(
          SELECT 1 FROM notifications WHERE notifications.user_id = s.user_id AND read_at IS NULL AND ${VISIBLE_NOTIFICATION}
            AND ((kind NOT IN ('new_match', 'digest') AND created_at > s.notices_until)
              OR (kind = 'new_match' AND created_at > s.matches_until AND s.matches_until <=
-                 CASE COALESCE(np.frequency, 'weekly') WHEN 'instant' THEN ?1 WHEN 'daily' THEN ?2 ELSE ?3 END)))
+                 CASE COALESCE(np.frequency, 'weekly') WHEN 'instant' THEN ?1 WHEN 'daily' THEN ?2 WHEN 'weekly' THEN ?3 END)))
        ORDER BY s.checked_at LIMIT ?4`,
     )
-      // A little under a day and a week, so the time of day does not drift later with each send.
-      .bind(ts, ago(DAY - 60), ago(7 * DAY - 60), max)
+      .bind(ts, ago(WAIT.daily), ago(WAIT.weekly), max)
       .all<any>()
   ).results;
   if (!rows.length) return { sent: 0, removed: 0 };
@@ -63,20 +64,21 @@ export async function sendPopUps(
     // A plan that ended may no longer include the chosen frequency: matches then go weekly, never lost.
     const frequency = s.frequency ?? 'weekly';
     const plan = await userPlan(env, s.user_id);
-    const wait = !plan.entitlements.alert_frequencies.includes(frequency) || frequency === 'weekly';
-    const matches = frequency !== 'off' && (!wait || s.matches_until <= ago(7 * DAY - 60));
+    const pace = plan.entitlements.alert_frequencies.includes(frequency) ? frequency : 'weekly';
+    // Checked again here: a deadline may have brought this device up before its matches are due.
+    const matches = frequency !== 'off' && s.matches_until <= ago(WAIT[pace]);
     const items = (
       await env.DB.prepare(
-        `SELECT kind, title, body, link, created_at FROM notifications
+        `SELECT kind, title, body, link, created_at, COUNT(*) OVER () AS total FROM notifications
          WHERE user_id = ?1 AND read_at IS NULL AND ${VISIBLE_NOTIFICATION}
            AND ((kind NOT IN ('new_match', 'digest') AND created_at > ?2) OR (?4 = 1 AND kind = 'new_match' AND created_at > ?3))
          ORDER BY kind = 'new_match', created_at DESC LIMIT 50`,
       )
         .bind(s.user_id, s.notices_until, s.matches_until, matches ? 1 : 0)
-        .all<Notice>()
+        .all<Notice & { total: number }>()
     ).results;
     if (!items.length) continue;
-    const result = await sendPush(env, key, s, popUpFor(items), now, fetcher);
+    const result = await sendPush(env, key, s, popUpFor(items, items[0].total), now, fetcher);
     if (result === 'gone' || (result === 'failed' && s.failures >= 9)) {
       await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(s.id).run();
       removed++;

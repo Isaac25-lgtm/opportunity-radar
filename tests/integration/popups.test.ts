@@ -173,6 +173,30 @@ describe('device pop-ups', () => {
     expect(await b.read(s.calls[1].body)).toMatchObject({ title: '80% match: Analyst' });
   });
 
+  it('keeps daily matches for the daily alert even when a deadline pops up earlier', async () => {
+    const { b, id } = await withDevice('pop-daily@example.test');
+    const at = (m: number) => inMinutes(m).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at) VALUES ('sub_daily', ?1, 'plan_basic', 'active', ?2, ?3, ?2, ?2)",
+    )
+      .bind(id, at(-10), at(30 * 24 * 60))
+      .run();
+    await env.DB.prepare('DELETE FROM notification_prefs WHERE user_id = ?').bind(id).run();
+    await env.DB.prepare(
+      "INSERT INTO notification_prefs (user_id, frequency, categories, updated_at) VALUES (?, 'daily', '[]', ?)",
+    )
+      .bind(id, at(0))
+      .run();
+    await notify(id, 'deadline', 'Closes today', at(1));
+    await notify(id, 'new_match', '90% match: Engineer', at(1));
+    const s = service();
+    await sendPopUps(env, inMinutes(2), 25, s.f);
+    expect(await b.read(s.calls[0].body)).toMatchObject({ title: 'Closes today' });
+    await sendPopUps(env, inMinutes(24 * 60), 25, s.f);
+    expect(s.calls).toHaveLength(2);
+    expect(await b.read(s.calls[1].body)).toMatchObject({ title: '90% match: Engineer' });
+  });
+
   it('keeps quiet hours, tries again after a failure and forgets a browser that is gone', async () => {
     const { c, id } = await withDevice('pop-three@example.test');
     const prefs = {

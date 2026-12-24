@@ -8,7 +8,7 @@ import { safeFilename, sniffFile } from '../lib/filetype';
 import { HttpError, badRequest, notFound } from '../lib/http';
 import { documentStore } from '../lib/providers';
 import { rateLimit } from '../lib/security';
-import { requireWithin, userPlan } from '../lib/store';
+import { insertWithin, userPlan } from '../lib/store';
 import { newId, nowIso } from '../lib/util';
 
 export const documentRoutes = new Hono<AppEnv>();
@@ -54,13 +54,6 @@ documentRoutes.post('/', async (c) => {
     );
 
   const plan = await userPlan(c.env, u.id);
-  const count = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS n FROM documents WHERE user_id = ? AND deleted_at IS NULL',
-  )
-    .bind(u.id)
-    .first<{ n: number }>();
-  requireWithin(plan, 'max_documents', count?.n ?? 0, 'stored document(s)');
-
   const profileId = form.get('profile_id');
   let pid: string | null = null;
   if (typeof profileId === 'string' && profileId) {
@@ -74,12 +67,28 @@ documentRoutes.post('/', async (c) => {
   }
   const id = newId('doc');
   const key = `u/${u.id}/${randomToken(18)}`; // random key; never derived from the filename
-  await documentStore(c.env).put(key, bytes.buffer as ArrayBuffer, { mime: type.mime });
-  await c.env.DB.prepare(
-    'INSERT INTO documents (id, user_id, profile_id, kind, filename, mime, size, sha256, storage_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, u.id, pid, kind.data, name, type.mime, bytes.byteLength, await sha256Hex(bytes), key, nowIso())
-    .run();
+  // The record first: a file without one could never be found again, not even when the account is deleted.
+  await insertWithin(c.env, plan, 'max_documents', 'stored document(s)', 'documents', {
+    id,
+    user_id: u.id,
+    profile_id: pid,
+    kind: kind.data,
+    filename: name,
+    mime: type.mime,
+    size: bytes.byteLength,
+    sha256: await sha256Hex(bytes),
+    storage_key: key,
+    created_at: nowIso(),
+  });
+  const store = documentStore(c.env);
+  try {
+    await store.put(key, bytes.buffer as ArrayBuffer, { mime: type.mime });
+  } catch (e) {
+    // The write may have gone through all the same. The record goes last, so what cannot be removed stays listed.
+    await store.delete(key);
+    await c.env.DB.prepare('DELETE FROM documents WHERE id = ?').bind(id).run();
+    throw e;
+  }
   return c.json(
     { document: { id, kind: kind.data, filename: name, mime: type.mime, size: bytes.byteLength } },
     201,
@@ -116,8 +125,8 @@ documentRoutes.delete('/:id', async (c) => {
     .first<any>();
   if (!d) throw notFound('Document not found.');
   await documentStore(c.env).delete(d.storage_key);
-  await c.env.DB.prepare('UPDATE documents SET deleted_at = ? WHERE id = ? AND user_id = ?')
-    .bind(nowIso(), c.req.param('id'), u.id)
+  await c.env.DB.prepare('DELETE FROM documents WHERE id = ? AND user_id = ?')
+    .bind(c.req.param('id'), u.id)
     .run();
   return c.json({ ok: true });
 });

@@ -39,8 +39,8 @@ JSON columns hold text validated by the zod schemas in `shared/`.
 
 ## Retention and deletion
 
-- Soft delete (`deleted_at`) for profiles, CVs, documents, applications and cover letters, so recent mistakes can be
-  investigated; document bytes are deleted from storage immediately.
+- Deleting a profile, CV (with its versions), document, application or cover letter removes it at once and for good, as the
+  confirmations say. `deleted_at` is no longer set on these tables; the daily clean-up removes any row that still has it.
 - Account deletion removes profiles, CVs, letters, documents (and their bytes), applications, saved items,
   notifications, matches and sessions, and anonymises the user row. Payment rows are kept for accounting.
 - Seed data (`0002_reference_data.sql`) contains plans, the source registry and configuration only — no users and no

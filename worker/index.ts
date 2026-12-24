@@ -5,7 +5,8 @@ import { sessionMiddleware } from './lib/auth';
 import { z } from 'zod';
 import { HttpError, body } from './lib/http';
 import { csrfMiddleware, rateLimit, securityHeaders } from './lib/security';
-import { log, newId } from './lib/util';
+import { getConfig, setConfig } from './lib/store';
+import { log, newId, nowIso } from './lib/util';
 import { adminRoutes } from './routes/admin';
 import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
@@ -47,10 +48,25 @@ app.use('*', sessionMiddleware);
 app.use('*', csrfMiddleware);
 
 app.get('/health', async (c) => {
-  const db = await c.env.DB.prepare('SELECT 1 AS ok')
-    .first<{ ok: number }>()
-    .catch(() => null);
-  return c.json({ ok: !!db, environment: c.env.ENVIRONMENT, time: new Date().toISOString() });
+  const now = Date.now();
+  const last = await getConfig<{ at: string; failed: string[] } | null>(c.env, 'tick.last', null).catch(
+    () => undefined,
+  );
+  const database = last !== undefined;
+  // The schedule runs every 15 minutes. Three missed runs mean alerts and new listings have stopped.
+  const late = !!last && now - Date.parse(last.at) > 50 * 60_000;
+  const ok = database && !late;
+  c.header('Cache-Control', 'no-store');
+  return c.json(
+    {
+      ok,
+      database,
+      schedule: last ? { last_run: last.at, on_time: !late, failed_steps: last.failed.length } : null,
+      environment: c.env.ENVIRONMENT,
+      time: new Date(now).toISOString(),
+    },
+    ok ? 200 : 503,
+  );
 });
 
 /** Public transparency data: what sources exist and how fresh they are. */
@@ -113,6 +129,7 @@ app.get('/public/money', async (c) => {
     currency: chosen ?? automatic,
     automatic,
     source: chosen ? 'chosen' : source,
+    signed_in: !!u,
     country: country ? countryName(country) : null,
     rates: known?.rates ?? { USD: 1 },
     as_of: known?.as_of ?? null,
@@ -211,6 +228,7 @@ export async function tick(env: Env, now = new Date()) {
     ['payments', () => expireStalePayments(env, now)],
   ];
   const out: Record<string, unknown> = {};
+  const failed: string[] = [];
   for (const [name, fn] of steps) {
     try {
       out[name] = await fn();
@@ -220,8 +238,11 @@ export async function tick(env: Env, now = new Date()) {
         step: name,
         error: String((e as Error).message ?? e).slice(0, 200),
       });
+      failed.push(name);
     }
   }
+  // For /api/health: a site that answers can still have a schedule that stopped.
+  await setConfig(env, 'tick.last', { at: nowIso(now), failed }, null).catch(() => undefined);
   return out;
 }
 

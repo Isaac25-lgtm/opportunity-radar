@@ -13,6 +13,11 @@ const KEEP_MS = 3600_000;
 /** Older than this, a converted amount would mislead: we show the original currency only. */
 const TOO_OLD_MS = 14 * 86400_000;
 
+const current = (asOf: string, now: number) => {
+  const age = now - Date.parse(asOf);
+  return age < TOO_OLD_MS && age > -2 * 86400_000;
+};
+
 type Known = { rates: Rates; as_of: string };
 let cached: { at: number; value: Known | null } | null = null;
 
@@ -22,7 +27,8 @@ export async function loadRates(env: Env, now = Date.now()): Promise<Known | nul
   const row = await env.DB.prepare('SELECT as_of, rates, fetched_at FROM exchange_rates WHERE id = 1')
     .first<{ as_of: string; rates: string; fetched_at: string }>()
     .catch(() => null);
-  const fresh = row && now - Date.parse(row.fetched_at) < TOO_OLD_MS;
+  // The day the rates are for, not the day we downloaded them: a feed can stop moving and still answer.
+  const fresh = row && current(row.as_of, now);
   const value = fresh ? { rates: JSON.parse(row.rates) as Rates, as_of: row.as_of } : null;
   // Nothing yet: look again on the next request.
   cached = value ? { at: now, value } : null;
@@ -40,7 +46,7 @@ export const rememberRates = (rates: Rates) => {
 };
 
 /** Keep only the currencies we show, and refuse a file that looks wrong. */
-export function readFeed(text: string): Known | null {
+export function readFeed(text: string, now = Date.now()): Known | null {
   let j: any;
   try {
     j = JSON.parse(text);
@@ -54,6 +60,7 @@ export function readFeed(text: string): Known | null {
   }
   const ok =
     /^\d{4}-\d{2}-\d{2}$/.test(String(j?.date)) &&
+    current(String(j.date), now) &&
     Object.keys(rates).length >= CURRENCIES.length * 0.8 &&
     rates.EUR > 0.4 &&
     rates.EUR < 2 &&
@@ -71,7 +78,7 @@ export async function refreshRates(env: Env, now = new Date(), fetcher?: typeof 
   for (const url of FEEDS) {
     try {
       const res = await safeFetch(url, { fetcher, timeoutMs: 15000, maxBytes: 200_000 });
-      const got = res.status === 200 ? readFeed(res.text) : null;
+      const got = res.status === 200 ? readFeed(res.text, now.getTime()) : null;
       if (!got) continue;
       await env.DB.prepare(
         `INSERT INTO exchange_rates (id, as_of, rates, fetched_at) VALUES (1, ?1, ?2, ?3)

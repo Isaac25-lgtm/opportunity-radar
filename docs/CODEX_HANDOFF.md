@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `95c40d3f-9d08-4a47-8a75-b1874f3c006b` at 100%                                                            |
-| Rollback version    | `29615b9f-db45-485e-8842-d19dcb6e7bad`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
+| Live Worker version | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1` at 100%                                                            |
+| Rollback version    | `95c40d3f-9d08-4a47-8a75-b1874f3c006b`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
 | Migrations          | `0001` to `0011` applied to production, all additive                                                      |
-| Tests               | 515 passing (Vitest). They need no local server: `npx vitest run`                                         |
+| Tests               | 527 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
 
 ## 2. What the owner asked for in December
@@ -118,11 +118,32 @@ Target WCAG 2.2 AA, the standard behind the ADA. The rules for new code, the che
 - **Code:** `shared/currency.ts`, `src/lib/money.tsx`, `src/components/CurrencyPicker.tsx`. **Tests:** `tests/unit/currency.test.ts`,
   `tests/integration/currency.test.ts`.
 
+## 4e. Fixes after the production readiness audit
+
+An outside audit of `13bfb59` was checked against the code. These were real and are fixed, each with a test unless noted
+(`tests/integration/reliability.test.ts`, `popups.test.ts`, `currency.test.ts`):
+
+- Deleting is final (it only hid the row before).
+- A document's record is written before its file, and removed if the file cannot be stored, so no file is ever left without an owner.
+- Plan limits are counted and used in one SQL statement: `insertWithin` in `worker/lib/store.ts`. Use it for any new limited item.
+- Leaving a profile or letter with unsaved changes asks first: `useUnsaved` in `src/components/Unsaved.tsx`. This needs the data router
+  in `src/main.tsx`. Typing during a save is kept. Checked in Chrome, no unit test.
+- Exchange rates go by the day they are for (`as_of`), not the day they were downloaded.
+- A signed-in person's currency never comes from what was chosen on that computer while signed out.
+- Daily and weekly match pop-ups keep their pace when a deadline pops up earlier.
+- No new-match alert for a dismissed listing; dismissing also clears one that is waiting.
+- "Check a notice" follows the same plan rules as the feed (Free matches jobs, internships and graduate programmes only).
+- `GET /api/health` answers 503 when the database is down or the 15-minute schedule has not run for 50 minutes, and gives the number
+  of steps that failed in the last run. Point an uptime monitor at it.
+
+Left as they are, on purpose: ranking reads up to 5,000 open listings (about 1,300 now), 25 devices per run, documents in KV.
+Revisit them before a large campaign.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 515 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 527 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |

@@ -13,6 +13,7 @@ import {
   useConfirm,
   useToast,
 } from '../../components/ui';
+import { useUnsaved } from '../../components/Unsaved';
 import { LetterDocument } from '../../cv/plain';
 import { PAGE_PADDING } from '../../cv/templates';
 import { letterToDocx } from '../../cv/plainDocx';
@@ -46,12 +47,7 @@ export default function CoverLetter() {
       .catch(setErr);
   }, [id]);
   const dirty = !!l && !!saved && (l.title !== saved.title || l.body !== saved.body);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener('beforeunload', warn);
-    return () => removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  const unsaved = useUnsaved(dirty);
   if (err && !l) return <ErrorAlert error={err} />;
   if (!l) return <Spinner />;
   const placeholders = (l.body.match(/\[[^\]]+\]/g) ?? []).length;
@@ -90,6 +86,7 @@ export default function CoverLetter() {
   return (
     <div className="mx-auto max-w-6xl">
       {dialog}
+      {unsaved.dialog}
       <Link
         to="/app/cvs"
         className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-ink-500 hover:text-ink"
@@ -129,7 +126,7 @@ export default function CoverLetter() {
                   return;
                 await guarded(async () => {
                   await api.del(`/cover-letters/${l.id}`);
-                  setSaved(l);
+                  unsaved.release();
                   nav('/app/cvs');
                 });
               }}

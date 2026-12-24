@@ -17,7 +17,7 @@ import { aiProvider } from '../lib/providers';
 import { returnAiRequest, takeAiRequest } from '../lib/aiBudget';
 import { rateLimit } from '../lib/security';
 import { parseCvText } from '../../shared/cvParser';
-import { incrementUsage, requireFeature, requireWithin, userPlan } from '../lib/store';
+import { incrementUsage, insertWithin, requireFeature, requireWithin, userPlan } from '../lib/store';
 import { newId, nowIso, parseJson } from '../lib/util';
 import {
   analyzeForOpportunity,
@@ -125,10 +125,6 @@ cvRoutes.post('/', async (c) => {
     }),
   );
   const plan = await userPlan(c.env, u.id);
-  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM cvs WHERE user_id = ? AND deleted_at IS NULL')
-    .bind(u.id)
-    .first<{ n: number }>();
-  requireWithin(plan, 'max_cvs', n?.n ?? 0, 'CV(s)');
   let data: CvData;
   if (input.from === 'profile') {
     const p = await c.env.DB.prepare(
@@ -153,11 +149,15 @@ cvRoutes.post('/', async (c) => {
   } else data = emptyCv(u.name, u.email);
   const id = newId('cv');
   const ts = nowIso();
-  await c.env.DB.prepare(
-    'INSERT INTO cvs (id, user_id, title, template, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, u.id, input.title, input.template, JSON.stringify(data), ts, ts)
-    .run();
+  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
+    id,
+    user_id: u.id,
+    title: input.title,
+    template: input.template,
+    data: JSON.stringify(data),
+    created_at: ts,
+    updated_at: ts,
+  });
   await snapshot(c.env, id, input.template, data, 'Created');
   return c.json({ id }, 201);
 });
@@ -234,26 +234,25 @@ cvRoutes.put('/:id', async (c) => {
 
 cvRoutes.delete('/:id', async (c) => {
   const { u, row } = await ownCv(c, c.req.param('id'));
-  await c.env.DB.prepare('UPDATE cvs SET deleted_at = ? WHERE id = ? AND user_id = ?')
-    .bind(nowIso(), row.id, u.id)
-    .run();
+  // For good, with its versions (cascade), as the confirmation says.
+  await c.env.DB.prepare('DELETE FROM cvs WHERE id = ? AND user_id = ?').bind(row.id, u.id).run();
   return c.json({ ok: true });
 });
 
 cvRoutes.post('/:id/duplicate', async (c) => {
   const { u, row, data } = await ownCv(c, c.req.param('id'));
   const plan = await userPlan(c.env, u.id);
-  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM cvs WHERE user_id = ? AND deleted_at IS NULL')
-    .bind(u.id)
-    .first<{ n: number }>();
-  requireWithin(plan, 'max_cvs', n?.n ?? 0, 'CV(s)');
   const id = newId('cv');
   const ts = nowIso();
-  await c.env.DB.prepare(
-    'INSERT INTO cvs (id, user_id, title, template, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, u.id, `${row.title} (copy)`.slice(0, 150), row.template, JSON.stringify(data), ts, ts)
-    .run();
+  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
+    id,
+    user_id: u.id,
+    title: `${row.title} (copy)`.slice(0, 150),
+    template: row.template,
+    data: JSON.stringify(data),
+    created_at: ts,
+    updated_at: ts,
+  });
   await snapshot(c.env, id, row.template, data, 'Duplicated');
   return c.json({ id }, 201);
 });
@@ -325,27 +324,19 @@ cvRoutes.post('/:id/tailor', async (c) => {
   if (!input.create_copy) return c.json({ analysis });
   const plan = await userPlan(c.env, u.id);
   requireFeature(plan, 'cv_tailoring', 'Job-specific CV tailoring');
-  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM cvs WHERE user_id = ? AND deleted_at IS NULL')
-    .bind(u.id)
-    .first<{ n: number }>();
-  requireWithin(plan, 'max_cvs', n?.n ?? 0, 'CV(s)');
   const copy = tailoredCopy(data, analysis);
   const id = newId('cv');
   const ts = nowIso();
-  await c.env.DB.prepare(
-    'INSERT INTO cvs (id, user_id, title, template, data, target_opportunity_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(
-      id,
-      u.id,
-      `${row.title} — ${opp.title}`.slice(0, 150),
-      row.template,
-      JSON.stringify(copy),
-      opp.id,
-      ts,
-      ts,
-    )
-    .run();
+  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
+    id,
+    user_id: u.id,
+    title: `${row.title} — ${opp.title}`.slice(0, 150),
+    template: row.template,
+    data: JSON.stringify(copy),
+    target_opportunity_id: opp.id,
+    created_at: ts,
+    updated_at: ts,
+  });
   await snapshot(c.env, id, row.template, copy, `Tailored for ${opp.title}`);
   return c.json({ analysis, id }, 201);
 });
@@ -456,10 +447,8 @@ coverLetterRoutes.put('/:id', async (c) => {
 
 coverLetterRoutes.delete('/:id', async (c) => {
   const u = requireUser(c);
-  const r = await c.env.DB.prepare(
-    'UPDATE cover_letters SET deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL',
-  )
-    .bind(nowIso(), c.req.param('id'), u.id)
+  const r = await c.env.DB.prepare('DELETE FROM cover_letters WHERE id = ? AND user_id = ?')
+    .bind(c.req.param('id'), u.id)
     .run();
   if (!r.meta.changes) throw notFound('Cover letter not found.');
   return c.json({ ok: true });

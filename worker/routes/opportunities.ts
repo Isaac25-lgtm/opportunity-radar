@@ -316,6 +316,13 @@ async function setState(c: any, state: 'saved' | 'dismissed') {
   )
     .bind(u.id, id, state, nowIso())
     .run();
+  // Not interested: an alert about it that is still waiting must not pop up or be emailed later.
+  if (state === 'dismissed')
+    await c.env.DB.prepare(
+      "UPDATE notifications SET read_at = ? WHERE user_id = ? AND opportunity_id = ? AND kind = 'new_match' AND read_at IS NULL",
+    )
+      .bind(nowIso(), u.id, id)
+      .run();
   return c.json({ ok: true, state });
 }
 opportunityRoutes.post('/:id/save', (c) => setState(c, 'saved'));

@@ -160,3 +160,26 @@ export function requireWithin(plan: PlanInfo, feature: keyof Entitlements, used:
       used,
     });
 }
+
+/**
+ * Adds a row only while the plan has room for it. The count and the insert are one statement, so two requests at the
+ * same moment cannot both take the last place.
+ */
+export async function insertWithin(
+  env: Env,
+  plan: PlanInfo,
+  feature: 'max_cvs' | 'max_tracked' | 'max_documents',
+  label: string,
+  table: 'cvs' | 'applications' | 'documents',
+  row: { user_id: string } & Record<string, string | number | null>,
+) {
+  const limit = plan.entitlements[feature];
+  const columns = Object.keys(row);
+  const r = await env.DB.prepare(
+    `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${columns.map(() => '?').join(', ')}
+     WHERE ? < 0 OR (SELECT COUNT(*) FROM ${table} WHERE user_id = ? AND deleted_at IS NULL) < ?`,
+  )
+    .bind(...Object.values(row), limit, row.user_id, limit)
+    .run();
+  if (!r.meta.changes) requireWithin(plan, feature, limit, label);
+}

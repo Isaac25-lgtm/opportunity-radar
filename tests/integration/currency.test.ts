@@ -11,7 +11,8 @@ afterAll(async () => env.__dispose());
 beforeEach(() => forgetRates());
 
 const NOW = new Date();
-const feed = (over: Record<string, number> = {}, date = '2026-12-24') =>
+const TODAY = NOW.toISOString().slice(0, 10);
+const feed = (over: Record<string, number> = {}, date = TODAY) =>
   JSON.stringify({
     date,
     usd: {
@@ -40,7 +41,7 @@ describe('amounts in the person’s own currency', () => {
   it('downloads once a day, from the second address when the first fails', async () => {
     let n = 0;
     const f = vi.fn(async () => (n++ ? new Response(feed()) : new Response('no', { status: 503 })));
-    expect(await refreshRates(env, NOW, f as any)).toMatchObject({ as_of: '2026-12-24' });
+    expect(await refreshRates(env, NOW, f as any)).toMatchObject({ as_of: TODAY });
     expect(await refreshRates(env, NOW, f as any)).toEqual({ skipped: true });
     expect(f).toHaveBeenCalledTimes(2);
     const known = await loadRates(env);
@@ -72,8 +73,24 @@ describe('amounts in the person’s own currency', () => {
     expect(await money(c, 'FR')).toMatchObject({ currency: 'UGX', source: 'profile' });
   });
 
-  it('stops converting when the rates are too old', async () => {
+  it('says whether the answer is for an account, so a choice made while signed out is not applied to it', async () => {
+    expect(await money(new Client(env), 'UG')).toMatchObject({ signed_in: false });
+    expect(await money(await signup(env, 'shared@example.test'), 'UG')).toMatchObject({ signed_in: true });
+  });
+
+  it('stops converting when the rates themselves are too old, even if downloaded just now', async () => {
+    const old = new Date(NOW.getTime() - 15 * 86400_000).toISOString().slice(0, 10);
+    // A feed that stopped moving is refused.
     await env.DB.prepare("UPDATE exchange_rates SET fetched_at = '2026-01-01T00:00:00.000Z'").run();
+    const f = vi.fn(async () => new Response(feed({}, old)));
+    expect(await refreshRates(env, NOW, f as any)).toEqual({ failed: true });
+    // Rates for a recent day are still used, whatever day they were downloaded.
+    forgetRates();
+    expect(await money(new Client(env), 'UG')).toMatchObject({ currency: 'UGX' });
+    await env.DB.prepare('UPDATE exchange_rates SET as_of = ?, fetched_at = ?')
+      .bind(old, NOW.toISOString())
+      .run();
+    forgetRates();
     expect(await money(new Client(env), 'UG')).toMatchObject({ currency: 'USD', as_of: null });
   });
 });

@@ -2,7 +2,7 @@
 
 ## Current practice (24 December 2026)
 
-The owner asks for **no local servers**. `npx vitest run` covers unit and integration tests on Node's in-memory SQLite (515 passing).
+The owner asks for **no local servers**. `npx vitest run` covers unit and integration tests on Node's in-memory SQLite (527 passing).
 Everything else is checked on a preview URL, then on production in Chrome, with throwaway accounts that are deleted after. The
 Playwright suite is kept but was not run for this release.
 
