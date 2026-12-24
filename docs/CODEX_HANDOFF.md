@@ -121,7 +121,7 @@ Google sign-in keys · GitHub default branch · add more scholarships in the adm
 
 For the next engineer:
 
-1. More East African sources. Kenya, Rwanda and Tanzania tender portals need an access and terms check first.
+1. More sources, **worldwide** (the owner's decision on 24 December 2026: no region first). Check each portal's access rules and terms before adding it.
 2. Company turnover and contract size are still in Uganda shillings.
 3. The Python AI service in `ai-service/` is tested but not hosted, and nothing depends on it.
 4. `.github` has no CI workflow; `npx vitest run` is the check to automate.
