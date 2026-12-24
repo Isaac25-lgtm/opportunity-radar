@@ -41,7 +41,7 @@ export default function LetterPrint() {
   return (
     <main id="main" tabIndex={-1} className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
       <PlainPageStyle name={letterName(letter.body)} label={letterLabel(letter.title)} />
-      <div className="no-print mx-auto mb-4 flex max-w-[794px] items-center justify-between px-2">
+      <div className="no-print mx-auto mb-4 flex max-w-[794px] flex-wrap items-center gap-3 justify-between px-2">
         <p className="text-sm text-ink-600">
           In the print dialog choose <strong>Save as PDF</strong> and paper size A4.
         </p>
@@ -49,8 +49,16 @@ export default function LetterPrint() {
           <Printer className="h-4 w-4" /> Print / Save PDF
         </Button>
       </div>
-      <div className="mx-auto w-[794px] shadow-paper print:w-auto print:shadow-none">
-        <LetterDocument body={letter.body} />
+      {/* The sheet keeps its real width; on a small screen only the sheet scrolls sideways. */}
+      <div
+        className="overflow-x-auto print:overflow-visible"
+        role="region"
+        aria-label="Your letter"
+        tabIndex={0}
+      >
+        <div className="mx-auto w-[794px] shadow-paper print:w-auto print:shadow-none">
+          <LetterDocument body={letter.body} />
+        </div>
       </div>
     </main>
   );

@@ -337,14 +337,14 @@ function Modern({ d }: { d: CvData }) {
           </div>
         ))}
       </aside>
-      <main style={{ padding: '44px 38px' }}>
+      <div className="cv-main" style={{ padding: '44px 38px' }}>
         {mainKeys.map((k) => (
           <section key={k} style={{ marginBottom: 20 }}>
             {t.title(k === 'summary' ? 'Profile' : CV_SECTION_LABELS[k])}
             <Body d={d} k={k} t={t} />
           </section>
         ))}
-      </main>
+      </div>
     </div>
   );
 }

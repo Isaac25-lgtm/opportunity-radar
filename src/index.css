@@ -160,7 +160,7 @@
   /* Repeat the page padding on every sheet, so page 2 does not start at the very edge of the paper. */
   .cv-paper,
   .cv-paper > aside,
-  .cv-paper > main {
+  .cv-paper > .cv-main {
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }

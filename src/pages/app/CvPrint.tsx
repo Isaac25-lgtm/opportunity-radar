@@ -50,7 +50,7 @@ function PrintView({ id }: { id: string }) {
   return (
     <main id="main" tabIndex={-1} className="min-h-screen bg-ink-100 py-6 print:bg-white print:py-0">
       {plain && <PlainPageStyle name={cv.data.personal.fullName} label="CV" />}
-      <div className="no-print mx-auto mb-4 flex max-w-[794px] items-center justify-between px-2">
+      <div className="no-print mx-auto mb-4 flex max-w-[794px] flex-wrap items-center gap-3 justify-between px-2">
         <p className="text-sm text-ink-600">
           In the print dialog choose <strong>Save as PDF</strong>, paper size A4, and turn off headers and
           footers.
@@ -59,8 +59,11 @@ function PrintView({ id }: { id: string }) {
           <Printer className="h-4 w-4" /> Print / Save PDF
         </Button>
       </div>
-      <div className={cx('mx-auto w-[794px] shadow-paper print:shadow-none', plain && 'print:w-auto')}>
-        <CvDocument data={cv.data} template={cv.template} />
+      {/* The sheet keeps its real width; on a small screen only the sheet scrolls sideways. */}
+      <div className="overflow-x-auto print:overflow-visible" role="region" aria-label="Your CV" tabIndex={0}>
+        <div className={cx('mx-auto w-[794px] shadow-paper print:shadow-none', plain && 'print:w-auto')}>
+          <CvDocument data={cv.data} template={cv.template} />
+        </div>
       </div>
     </main>
   );
