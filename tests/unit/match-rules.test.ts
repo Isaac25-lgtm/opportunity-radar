@@ -287,6 +287,15 @@ describe('ranking follows the kind of work asked for (found in the live check of
       'On-site role; you asked for remote work.',
     );
   });
+  it('another kind of job that shares one skill stays below what we alert about', () => {
+    const one = role('Graduate Recruitment Analyst', { description: 'Report on hiring with SQL.' });
+    expect(one.score).toBeLessThanOrEqual(45);
+    expect(one.reasons.find((r) => r.label === 'Skills')?.detail).toBe(
+      'You have SQL, mentioned in this notice.',
+    );
+    // Several shared skills are real evidence, whatever the title says.
+    expect(role('Business Analyst').score).toBeGreaterThan(45);
+  });
   it('does not call a role on-site when the notice does not say', () => {
     const unsaid = role('Data Analyst', {
       remote: 'unknown',

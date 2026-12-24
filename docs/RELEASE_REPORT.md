@@ -3,6 +3,9 @@
 The release code is now on [GitHub](https://github.com/Isaac25-lgtm/opportunity-radar/tree/release/v1.0).
 For current production administrator setup, use [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md#provisioning-production-administrators).
 
+> **Latest release: 24 December 2026**, version `493e6f2d-d364-4752-bcf9-a9b9bf98cf0b`. What changed, how it was checked and what
+> is still open is in [CODEX_HANDOFF.md](CODEX_HANDOFF.md). The report below is from November.
+
 ## 1. Summary
 
 Opportunity Radar is live on the owner's Cloudflare account at

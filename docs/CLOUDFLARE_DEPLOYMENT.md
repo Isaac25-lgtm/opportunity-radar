@@ -76,7 +76,14 @@ Review existing administrator accounts before promotion of this Worker version. 
    subscription activates and the payment appears in Admin → Payments.
 4. Repeat with live credentials and `PESAPAL_ENV=live`. Only then describe payments as live.
 
+## Files that no longer exist
+
+Asking for a missing file must return a 404 that is never cached (`not_found_handling: "none"` in `wrangler.jsonc` and the fallback in
+`worker/index.ts`). If the home page is returned instead, browsers keep it in place of a script for a year and the site breaks for them.
+
 ## Rollback
+
+Do not roll back past version `75db1fbc-…` (24 December 2026): older versions lack the rule above.
 
 ```bash
 npx wrangler deployments list            # find the previous version id

@@ -14,6 +14,8 @@ import {
   sameRegion,
   norm,
   OFF_TOPIC_CAP,
+  joinAnd,
+  OTHER_ROLE_CAP,
   titleSimilarity,
   yearsFromExperience,
   type MatchOpportunity,
@@ -144,6 +146,7 @@ export function matchCareer(
 
   // ---- Relevance ----
   // Skills
+  let sharedSkills = 0;
   if (p.skills.length) {
     let matched: string[] = [];
     if (r.skills.length) {
@@ -164,9 +167,15 @@ export function matchCareer(
       matched = p.skills.filter((s) => containsTerm(text, s));
       ev.component('skills', w.skills, Math.min(1, matched.length / Math.min(5, p.skills.length)));
     }
+    const inNotice = p.skills.filter(
+      (s) => containsTerm(text, s) || matched.some((m) => norm(m) === norm(s)),
+    );
+    sharedSkills = Math.max(inNotice.length, matched.length);
     if (matched.length) {
       ev.fact(`Skills: ${matched.slice(0, 8).join(', ')}`);
-      ev.reason('Skills', `Your skills ${matched.slice(0, 6).join(', ')} appear in this opportunity.`);
+      // In the person's own spelling: "SQL", not the "sql" we matched on.
+      const own = matched.map((m) => p.skills.find((s) => norm(s) === norm(m)) ?? m);
+      ev.reason('Skills', `You have ${joinAnd(own.slice(0, 6))}, mentioned in this notice.`);
     }
   } else {
     ev.component('skills', w.skills, null);
@@ -178,6 +187,8 @@ export function matchCareer(
   if (titles.length) {
     const sim = titleSimilarity(titles, o.title);
     ev.component('role', w.role, sim.value);
+    // Another kind of work that shares one skill and a word such as "Analyst" is not a good fit.
+    if (sim.value < 0.5 && p.skills.length >= 3 && sharedSkills < 2) ev.capScore(OTHER_ROLE_CAP);
     if (sim.value >= 0.5) {
       ev.fact(`Role: ${sim.best}`);
       ev.reason('Role', `“${o.title}” is close to “${sim.best}” in your profile.`);

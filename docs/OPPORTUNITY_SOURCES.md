@@ -15,15 +15,32 @@ CAPTCHA bypass, no scraping of Google results.
 A first local run ingested 335 listings (300 World Bank, 26 Grants.gov, 9 Remotive). Listings whose deadline had
 already passed are not stored.
 
+## Added on 24 December 2026
+
+| Source                                                                                                                                      | Connector    | Notes                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------- |
+| South Africa eTenders                                                                                                                       | `ocds`       | Public OCDS API. One bad record can fail a page, so pages are retried in small pieces. |
+| UK Find a Tender                                                                                                                            | `ocds`       | Public OCDS API, newest first, about three weeks per run.                              |
+| Employer boards: Canonical, GitLab, Mozilla, One Acre Fund, Moniepoint, GiveDirectly, Wikimedia, Acumen, Teach For All, Raising The Village | `greenhouse` | Public job board API. Listings are labelled as coming from the employer.               |
+
+How a listing stays current:
+
+- **Complete lists** (employer boards, World Bank, Grants.gov): a listing missing from three complete reads becomes
+  "status uncertain". The World Bank source asks for every notice whose closing date has not passed (`deadline_strdate`).
+- **Change feeds** (`ocds`): an open tender with a closing date counts as re-checked only if the feed was read back past the previous
+  successful visit.
+- **Anything else** shows "May be out of date" after 72 hours without being seen.
+- Grants.gov notices with no closing date that are over a year old are closed.
+
 ## Implemented, not active
 
-| Source                            | Connector    | Why inactive                                                          | To activate                                                                                                      |
-| --------------------------------- | ------------ | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| ReliefWeb jobs (Uganda)           | `reliefweb`  | The API v2 requires a pre-approved `appname` (returns 403 otherwise). | Request an appname from ReliefWeb, set the `RELIEFWEB_APPNAME` secret, enable the source in the admin console.   |
-| Employer job boards on Lever      | `lever`      | Needs a specific employer slug.                                       | Add a source with `{"company": "<slug>", "employer_name": "<name>"}`. Listings are labelled Verified ATS.        |
-| Employer job boards on Greenhouse | `greenhouse` | Needs a board token.                                                  | Add a source with `{"board": "<token>"}`.                                                                        |
-| Any official RSS/Atom feed        | `rss`        | Feed URL to be chosen by an admin.                                    | Add a source with `{"url": "https://…", "category": "<category>"}`. Feeds that declare XML entities are refused. |
-| Any documented JSON API           | `json`       | Mapping to be configured by an admin.                                 | Add a source with `url`, `items_path` and `mapping` (id, title, url, …).                                         |
+| Source                             | Connector    | Why inactive                                                          | To activate                                                                                                      |
+| ---------------------------------- | ------------ | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| ReliefWeb jobs (Uganda)            | `reliefweb`  | The API v2 requires a pre-approved `appname` (returns 403 otherwise). | Request an appname from ReliefWeb, set the `RELIEFWEB_APPNAME` secret, enable the source in the admin console.   |
+| Employer job boards on Lever       | `lever`      | Needs a specific employer slug.                                       | Add a source with `{"company": "<slug>", "employer_name": "<name>"}`. Listings are labelled Verified ATS.        |
+| More employer boards on Greenhouse | `greenhouse` | Needs a board token.                                                  | Add a source with `{"board": "<token>"}`.                                                                        |
+| Any official RSS/Atom feed         | `rss`        | Feed URL to be chosen by an admin.                                    | Add a source with `{"url": "https://…", "category": "<category>"}`. Feeds that declare XML entities are refused. |
+| Any documented JSON API            | `json`       | Mapping to be configured by an admin.                                 | Add a source with `url`, `items_path` and `mapping` (id, title, url, …).                                         |
 
 ## Administrator-curated (enabled)
 

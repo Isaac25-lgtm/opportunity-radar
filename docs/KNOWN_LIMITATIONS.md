@@ -2,15 +2,18 @@
 
 ## Product scope
 
-- **Original repository not used.** `github.com/Isaac25-lgtm/opportunity-radar` returned "Repository not found" (it is
-  private or renamed, and this machine has no GitHub credentials). The application was built new in this folder.
-  Nothing from the earlier Next.js/Prisma codebase was reused or migrated, and no existing production data was touched.
 - **The help assistant can be wrong.** Ask Opportunity Radar AI (DeepSeek) answers from a product guide and is told
   not to invent facts, but like any AI it can make mistakes; it says so in the chat. It cannot see accounts or the
   live list of opportunities.
-- **AI is built but not switched on.** The Python AI service (`ai-service/`) is tested but not hosted, so CV parsing and cover letters use the built-in tools, which can miss unusual CV layouts. Wording suggestions and AI requirement extraction exist in the service but are not yet used by the app. Before switching AI on, update the privacy notice to say CV text is sent to an AI provider.
-- **Scholarship and Uganda public-procurement coverage depends on administrators** until permitted feeds are
-  confirmed (see OPPORTUNITY_SOURCES.md). Out of the box the academic feed contains Grants.gov research grants only.
+- **AI can still be wrong.** DeepSeek powers the assistant, Check a notice and, when the user asks, letters. Checks
+  drop quotes and figures that have no source, but wording can still overstate; the app tells people to read before sending.
+  AI spending stops at a monthly limit (`ai.monthly_budget_usd`, 5 US dollars); the built-in tools then take over.
+- **The Python AI service (`ai-service/`) is not hosted.** CV files are read by the built-in parser, which can miss
+  unusual layouts.
+- **Scholarships depend on administrators.** Most programmes publish no feed. Six checked ones are live. Uganda public
+  tenders also wait for a permitted feed.
+- **Some job listings show "May be out of date".** Remotive returns only its latest jobs, so an older one cannot be
+  re-checked after 72 hours.
 - **ReliefWeb** needs an approved appname before it can be enabled.
 - **Payments are not activated.** The Pesapal adapter is complete and unit-tested against the documented API 3.0
   contract with mocked responses, but it has **not** been exercised against the Pesapal sandbox or production (no
@@ -36,9 +39,7 @@
 - **Documents use Workers KV**, because the Cloudflare login has no R2 permission. KV is eventually consistent
   (a download right after upload from another region can briefly 404) and the free tier allows 1,000 writes/day.
   Switching to R2 is a contained change behind `DocumentStore` in `worker/lib/providers.ts`.
-- **Feed ranking scores the newest 400 matching candidates per request** (live matching keeps results fresh after
-  profile edits). Very large catalogues will need pre-computed match tables.
-- **Alert job loads up to 2,000 profiles per tick.** Fine for launch; needs batching by cursor at larger scale.
+- **Ranking scores up to 5,000 open listings per request** (about 1,300 today). Beyond that it needs stored scores.
 - **Workers Free plan limits** (10 ms CPU and 50 subrequests per invocation) can be reached by large ingestion
   batches; `ingestion.max_tasks_per_tick` (default 3) keeps each tick small. If runs show CPU-limit errors, lower it to
   1 or move to the Workers Paid plan (ask before enabling any paid service).

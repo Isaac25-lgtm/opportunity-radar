@@ -1,11 +1,17 @@
 # Test plan and results
 
+## Current practice (24 December 2026)
+
+The owner asks for **no local servers**. `npx vitest run` covers unit and integration tests on Node's in-memory SQLite (489 passing).
+Everything else is checked on a preview URL, then on production in Chrome, with throwaway accounts that are deleted after. The
+Playwright suite is kept but was not run for this release.
+
 ## Levels
 
 | Level               | Tooling                                                                                 | Location              | Runs against                                                                                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit                | Vitest                                                                                  | `tests/unit`          | Pure functions (matching, parser, extraction, connectors with real API fixtures, URL policy, sanitiser, file sniffing, crypto, Pesapal adapter with mocked HTTP, redirect guard) |
-| Integration         | Vitest + Wrangler `getPlatformProxy`                                                    | `tests/integration`   | The real Hono app with a fresh in-memory local D1 and KV per file, all migrations applied                                                                                        |
+| Integration         | Vitest + in-memory SQLite (`tests/integration/memory-env.ts`)                           | `tests/integration`   | The real Hono app with a fresh in-memory local D1 and KV per file, all migrations applied                                                                                        |
 | End-to-end          | Playwright (Chromium desktop 1366×860 and Pixel 7)                                      | `tests/e2e`           | `wrangler dev` serving the production build with a local D1                                                                                                                      |
 | Visual / responsive | Playwright screenshots of 22 pages × 2 viewports with overflow and console-error checks | ad hoc script         | `wrangler dev`                                                                                                                                                                   |
 | Deployed smoke      | curl + Playwright against the workers.dev URL                                           | see RELEASE_REPORT.md | Production Worker                                                                                                                                                                |

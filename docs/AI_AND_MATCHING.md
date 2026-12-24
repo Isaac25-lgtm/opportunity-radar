@@ -10,7 +10,7 @@ The service is built and tested but not hosted yet, so production runs on the bu
 | Capability             | Built-in (always available)                                                                      | With the AI service                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | CV extraction          | `shared/cvParser.ts`: section, date and contact parser that only copies text present in the file | `POST /v1/cv/parse`, wired through `AiProvider.extractCv`       |
-| Cover letters          | Template filled only with CV facts; `[bracketed prompts]` for anything else                      | `POST /v1/cover-letter`, wired through `AiProvider.coverLetter` |
+| Cover letters          | Formal letter filled only with CV facts; `[bracketed prompts]` for anything else                 | `POST /v1/cover-letter` (the app now uses DeepSeek, see below)  |
 | Wording improvements   | None                                                                                             | `POST /v1/cv/improve` (service ready; no button in the app yet) |
 | Requirement extraction | `worker/domain/ingestion/extract.ts`: conservative patterns; results labelled `heuristic`        | `POST /v1/requirements/extract` (service ready; not wired yet)  |
 | Tailoring              | `worker/domain/tailor.ts`: reorders existing content and lists matching/missing keywords         | None                                                            |
@@ -46,6 +46,15 @@ streamed) and is switched on by the `DEEPSEEK_API_KEY` Worker secret: without it
 - **Limits:** questions up to 1,500 characters; the last 12 turns are sent; replies up to 700 tokens; 20 questions
   per person per 10 minutes, 150 per day, and 5,000 per day across the site (cost ceiling).
 - **Failures:** an invalid key or empty balance shows "not available right now"; DeepSeek rate limits show "busy".
+
+## Check a notice and letters (DeepSeek)
+
+Both use the assistant's key and share one monthly spending limit (`worker/lib/aiBudget.ts`). Without a key, over the limit, or on
+any failure, the built-in reader or draft is used and the user's allowance is returned.
+
+- **Check a notice** (`worker/domain/notice.ts`): a fact is kept only if its quote is in the notice.
+- **Letters** (`worker/domain/letter.ts`): only when the user switches it on. The name, contacts, links and referees are removed first; the
+  heading, greeting and sign-off are added by us. Sentences with a figure found in neither the CV nor the notice are dropped.
 
 ## Matching
 

@@ -197,6 +197,10 @@ export function fieldSimilarity(candidates: string[], target: string): { value: 
 
 /** Relevance ceiling when the core fit is missing: other factors alone cannot make a good match. */
 export const OFF_TOPIC_CAP = 35;
+/** Another kind of job with little in common beyond one skill: below what we alert people about. */
+export const OTHER_ROLE_CAP = 45;
+export const joinAnd = (xs: string[]) =>
+  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 
 /** Best word-overlap ratio of any candidate phrase against the target phrase. */
 export function phraseSimilarity(candidates: string[], target: string): { value: number; best: string } {

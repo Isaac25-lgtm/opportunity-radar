@@ -1,22 +1,109 @@
 # Codex handoff — Opportunity Radar
 
-Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.workers.dev
+Date: 24 December 2026 · Production: https://opportunity-radar.omodingisaac123.workers.dev
+
+Sections 1 to 6 describe the December release and the current state. From section 7 on is the November history: still
+useful for the reasons behind the design, but where the two differ, the first part is right.
 
 ## 1. Where things are
 
-| Item                | Value                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| Repository          | https://github.com/Isaac25-lgtm/opportunity-radar                                           |
-| Working branch      | `design/professional-refresh` (pushed), based on `audit/release-v1.0` @ `fdf5fdb`           |
-| Latest commits      | `21a3270` visual refresh · `07bd191` photo hero · `3dc0d41` USD segments + countries ·      |
-|                     | `6323736` 15-person check + relevance fixes · `c765ee2` scripts + docs                      |
-| Main branch         | `main` on GitHub; all work is pushed there                                                  |
-| Live Worker version | `65a2ce14-ff8b-41e7-a1eb-815a110204c6` at 100% (page-aware assistant questions)             |
-| Rollback version    | `2a80ba45-0504-4563-b791-95e6880325eb` (audit fixes, before the assistant)                  |
-| Migrations          | `0004_usd_plan_segments.sql` applied to production (additive)                               |
-| Sample CVs          | `C:\Users\USER\Documents\ChatGPT\CV builder\sample-cvs\` (10 PDFs + PNGs, fictional people) |
+| Item                | Value                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
+| Live Worker version | `493e6f2d-d364-4752-bcf9-a9b9bf98cf0b` at 100%                                                            |
+| Rollback version    | `01d8738f-c957-4153-8924-9ef351d7a408`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
+| Migrations          | `0001` to `0009` applied to production, all additive                                                      |
+| Tests               | 489 passing (Vitest). They need no local server: `npx vitest run`                                         |
+| Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
 
-## 2. What the owner asked for (in their words), and the rules that came out of it
+## 2. What the owner asked for in December
+
+1. "fix everything" (an outside review, checked claim by claim first) and "also audit the existing code".
+2. "all the tests will be on the live system - I do not have RAM to waste on local host tests". **Rule: no local
+   servers** (`wrangler dev`, Playwright against localhost). Unit and integration tests run in memory; everything else is
+   checked on a preview URL and then on production.
+3. "give it capabilities to write also ordinary CVs and cover letters without colorings".
+4. "run tests on the browser on the full system functionality and give Codex a handoff".
+
+Left out on purpose, because they need the owner: online payments and trials (merchant account), email (provider), a
+Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, multi-currency company finances, a CI workflow.
+
+## 3. What changed
+
+**Matching and ranking** (`worker/domain/matching/`, `worker/domain/feed.ts`)
+
+- Whether you can apply is separate from how well it fits. "You qualify" appears only when a person checked the
+  requirements; requirements read automatically give "You may qualify" at best.
+- Every open listing is scored before ranking (it used to be the newest 400).
+- Personal rules (places, employers to avoid, full funding only) are never broken by a recommendation.
+- A remote-only person no longer sees office jobs near the top (capped at 35). A tender outside a firm's area is capped at 50. Job titles must share the kind of work, not one common word ("Recruitment Analyst" is not "Data Analyst"). Another kind of job that
+  shares only one skill is capped at 45, below the alert level.
+
+**Check a notice** (`/app/check`, `worker/routes/check.ts`, `worker/domain/notice.ts`): paste a notice or choose a PDF or
+Word file. AI facts are kept only with a quote that is really in the notice. Private to the user.
+
+**Plain CV and letters** (section 4).
+
+**Sources** (`docs/OPPORTUNITY_SOURCES.md`): 15 automatic sources, about 1,300 open listings. New sources are checked on the next
+tick. The World Bank source reads every notice still open. An unchanged listing counts as re-checked only if the source
+was read far enough to prove it (`still_listed` and `read_back_to` in `worker/domain/ingestion/types.ts`).
+
+**Alerts and reminders** (`worker/domain/alerts.ts`): page through all members and resume; reminders at 72 and 24 hours.
+
+**The "Something went wrong" bug.** During a release, an old edge server answered a request for a new script with the
+home page, marked "cache for a year", which broke the site for that browser. Now a missing file is a real 404 that is
+never cached (`worker/index.ts`, `not_found_handling: "none"`), scripts live in `/static/`, and a page that fails to load
+its script retries (`src/lib/lazyPage.ts`). `tests/unit/assets.test.ts` guards this.
+
+**Smaller:** closing dates show the earlier of the official and the reader's day; error messages scroll into view; a
+dropped read is retried once (saves never are); page titles; plainer wording.
+
+## 4. Plain CV and letters
+
+- **Template:** `plain` in `CV_TEMPLATES`. `src/cv/plain.tsx` draws the CV and the letter; `src/cv/plainDocx.ts` makes the
+  same two in Word. Black text on white, ruled headings, "Name | CV | Page 1" footer, no accent colour.
+- **Letters:** `shared/letter.ts` (request schema, formal layout), `src/components/LetterForm.tsx` (dialog),
+  `src/pages/app/CoverLetter.tsx` (editor with a live page beside it), `LetterPrint.tsx` (PDF). Cover or motivation letter, for a
+  saved listing or any role typed in.
+- **AI is off until the user switches it on** for that letter. `worker/domain/letter.ts` removes the name, contacts, links
+  and referees first, and drops any sentence with a figure that is in neither the CV nor the notice. If AI fails, the user gets
+  the built-in draft and their allowance back.
+- **Printing:** page numbers use CSS `@page` boxes. An empty `@top-left` box is what turns off Chrome's own date and address
+  header. Keep it.
+
+## 5. How it was checked
+
+| Check                                                   | Result                                                                                           |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Vitest, typecheck (both configs), ESLint, Prettier      | 489 passed; clean                                                                                |
+| Smoke run on the preview URL of the live version        | All passed; its accounts were deleted                                                            |
+| Chrome on the live site, computer width                 | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
+| Chrome on the live site, phone width (398 px), 29 pages | No sideways scrolling, no script errors                                                          |
+| Printed PDF and Word files (fictional person)           | Correct margins, page numbers, only black and grey                                               |
+
+Not checked: the admin console in the browser (no admin password was available; its API is covered by tests), and real
+payments or email (not switched on). After pressing **Download PDF**, Chrome's print window blocks browser automation.
+
+## 6. Open items
+
+For the owner: rotate the DeepSeek key before launch · email provider · payment merchant account ·
+Google sign-in keys · GitHub default branch · add more scholarships in the admin console (6 checked ones are live).
+
+For the next engineer:
+
+1. More East African sources. Kenya, Rwanda and Tanzania tender portals need an access and terms check first.
+2. Company turnover and contract size are still in Uganda shillings.
+3. The Python AI service in `ai-service/` is tested but not hosted, and nothing depends on it.
+4. `.github` has no CI workflow; `npx vitest run` is the check to automate.
+
+**To release:** `npx vite build` → `npx wrangler versions upload` → check the preview URL → `npx wrangler versions deploy <id>@100% --yes`
+→ push to `main`. Apply migrations before the deploy and keep them additive.
+
+---
+
+# November history
+
+## 7. What the owner asked for (in their words), and the rules that came out of it
 
 1. "make this site look very professional and not AI generated looking … especialy
    https://imprintsites.omodingisaac123.workers.dev/ because they are both Saas products"
@@ -33,7 +120,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
 6. "after checking how each CV works i want to see samples"
 7. "allow everything": production migration and deploy approved.
 
-## 2b. Later requests in this session (in the owner's words)
+## 7b. Later requests in this session (in the owner's words)
 
 8. "put the pricing on the landing page": the home page shows the plan cards before the FAQ. `PlanCards` in
    `src/components/PlanCards.tsx` is shared with the Pricing page, so the two never disagree.
@@ -135,7 +222,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
     one-tap questions now depend on the page (pricing, CV builder, each profile type, tracker, settings and so on).
     The product guide gained facts on alerts, saved vs tracked, documents, locked profiles and business details.
 
-## 3. Plans are segments (new)
+## 8. Plans are segments
 
 | Code    | Name                | Price | `profile_types`                 |
 | ------- | ------------------- | ----- | ------------------------------- |
@@ -163,7 +250,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
   - Profiles page: locked types link to the plans page.
   - Dashboard tiles, onboarding hints and the feed notice.
 
-## 4. Matching changes (new)
+## 9. Matching changes (November)
 
 - **Countries:** `shared/countries.ts` covers all UN member states with demonyms and aliases. It also knows the groups
   notices use: Africa, Sub-Saharan Africa, East Africa/EAC, West Africa/ECOWAS, Southern Africa/SADC, Commonwealth,
@@ -185,7 +272,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
   publications and awards first and the Scholar template (`cvFromAcademicProfile` in `shared/cv.ts`). The new-CV
   dialog offers it.
 
-## 5. Fifteen-person verification (new)
+## 10. Fifteen-person check
 
 - **Data:**
   - `tests/fixtures/personas.ts` holds 5 professionals, 5 scholarship seekers and 5 companies, all fictional with
@@ -205,7 +292,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
   - `scripts/capture-sample-cvs.mjs` renders their CVs through the app's print view as PDF and PNG.
   - Both refuse non-local URLs.
 
-## 6. Design system (Imprint Sites language)
+## 11. Design system (Imprint Sites language)
 
 - **Type:** Outfit headings and Inter body text.
 - **Colour:**
@@ -222,7 +309,7 @@ Date: 22 November 2026 · Production: https://opportunity-radar.omodingisaac123.
     - 1522202176988 · 1523240795612 · 1600880292203 (cards).
   - Product shots are `public/product/card-*.jpg`, from `scripts/capture-product-shots.mjs` (local only).
 
-## 7. Verification (actual results, this release)
+## 12. November test results
 
 | Check                                                                   | Result                                         |
 | ----------------------------------------------------------------------- | ---------------------------------------------- |
@@ -244,7 +331,7 @@ Chrome checks:
 - **Earlier pass:** save/dismiss, tracker, tailoring, cover letters, templates, history, settings, payment-simulator
   failure path and admin source run.
 
-## 8. How to run locally (Windows notes)
+## 13. Running locally (Windows notes; the owner asks not to use local servers)
 
 ```bash
 npm ci && npx vite build
@@ -263,7 +350,7 @@ npx vitest run && npx playwright test
 - **Production requests from Windows:** use `curl --ssl-no-revoke` and `node --dns-result-order=ipv6first`.
 - **Local admin seed:** `admin@example.test` / `Password1234`. Production admin is set by D1 user ID.
 
-## 9. Deploying
+## 14. Deploying (November notes)
 
 1. `npx vite build`, then `npx wrangler versions upload --message "…"`.
 2. If there are migrations, keep them **additive** and run
@@ -276,7 +363,7 @@ npx vitest run && npx playwright test
 4. Run `npx wrangler versions deploy <id>@100% --yes`, then re-run the public suite on production.
 5. Update `docs/RELEASE_REPORT.md` §12.
 
-## 10. Constraints still in force
+## 15. Constraints still in force
 
 - **Product scope:**
   - International product; no "Uganda / East Africa" positioning in marketing copy.
@@ -286,21 +373,6 @@ npx vitest run && npx playwright test
   - Don't touch `fip-prod`, `jerseyville-db` or KV `link-publishers-orders`.
   - No paid services without asking.
 - **Secrets:** never commit secrets. Don't work around the refused `wrangler secret put ADMIN_EMAILS`.
-- **Status claims:** Pesapal payments are **not activated**, email is **not configured**, and AI is deferred. Don't
-  claim otherwise.
+- **Status claims:** Pesapal payments are **not activated**, email is **not configured**, and the Python AI service is not hosted.
+  Don't claim otherwise.
 - **Code quality:** "no spaghetti code". Keep it small, typed and tested.
-
-## 11. Gaps found ("what you think i missed") and suggested next steps
-
-1. **Real scholarships in production.** The live academic feed has only Grants.gov research grants. Scholarship seekers
-   need curated, verified listings (admin console → Add curated opportunity) or a permitted feed. This is the biggest
-   gap for the $15 plan.
-2. **Company money is in UGX.** Turnover bands, contract sizes and minimum turnover (`*_ugx`) should become
-   amount + currency with FX for international companies.
-3. **Company capability statement.** Companies get matching and a bid tracker but no company document. Key-expert CVs
-   work through the CV builder.
-4. **USD and mobile money.** Confirm with Pesapal which methods are available for USD on the merchant account, or offer
-   local-currency prices.
-5. **Annual billing or a discount.** Not built. Plans are monthly and don't auto-renew.
-6. **Drop `plans.price_ugx`** in a later migration.
-7. **Merge the branch** into `release/v1.0` via PR.
