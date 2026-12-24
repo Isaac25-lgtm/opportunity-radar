@@ -39,7 +39,7 @@ overviewRoutes.get('/metrics', async (c) => {
     one("SELECT COUNT(*) AS n FROM notification_deliveries WHERE status = 'sent'"),
     one("SELECT COUNT(*) AS n FROM notification_deliveries WHERE status = 'failed'"),
     one(
-      "SELECT COUNT(*) AS n FROM subscriptions WHERE status = 'active' AND current_period_end > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+      "SELECT COUNT(DISTINCT user_id) AS n FROM subscriptions WHERE status = 'active' AND strftime('%Y-%m-%dT%H:%M:%fZ', 'now') BETWEEN current_period_start AND current_period_end",
     ),
     one("SELECT COUNT(*) AS n FROM payments WHERE status = 'completed'"),
     one("SELECT COUNT(*) AS n FROM opportunities WHERE moderation = 'pending'"),
@@ -110,7 +110,7 @@ overviewRoutes.get('/users', async (c) => {
     await c.env.DB.prepare(
       `SELECT u.id, u.email, u.name, u.role, u.status, u.created_at,
          (SELECT COUNT(*) FROM profiles p WHERE p.user_id = u.id AND p.deleted_at IS NULL) AS profiles,
-         (SELECT pl.name FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id WHERE s.user_id = u.id AND s.status = 'active' AND s.current_period_end > datetime('now') ORDER BY pl.sort DESC LIMIT 1) AS plan
+         (SELECT pl.name FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id WHERE s.user_id = u.id AND s.status = 'active' AND strftime('%Y-%m-%dT%H:%M:%fZ', 'now') BETWEEN s.current_period_start AND s.current_period_end ORDER BY pl.sort DESC LIMIT 1) AS plan
        FROM users u WHERE u.status != 'deleted' AND (u.email LIKE ?1 OR u.name LIKE ?1) ORDER BY u.created_at DESC LIMIT 50 OFFSET ?2`,
     )
       .bind(`%${q.replace(/[%_]/g, '')}%`, (page - 1) * 50)

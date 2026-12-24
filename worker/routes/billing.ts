@@ -4,7 +4,7 @@ import type { AppEnv } from '../env';
 import { isProduction } from '../env';
 import { requireUser } from '../lib/auth';
 import { safeEqualStrings } from '../lib/crypto';
-import { HttpError, badRequest, body, forbidden, notFound } from '../lib/http';
+import { HttpError, badRequest, body, conflict, forbidden, notFound } from '../lib/http';
 import { rateLimit } from '../lib/security';
 import { audit, getConfig, usage, userPlan } from '../lib/store';
 import { log, newId, nowIso, parseJson } from '../lib/util';
@@ -59,7 +59,23 @@ billingRoutes.get('/', async (c) => {
   )
     .bind(u.id)
     .first<any>();
-  return c.json({ plan, payments, usage: { ...counts, cv_exports: await usage(c.env, u.id, 'cv_export') } });
+  // Smaller plans that were paid for earlier and start when the current one ends.
+  const later = (
+    await c.env.DB.prepare(
+      `SELECT p.name, MIN(s.current_period_start) AS starts, MAX(s.current_period_end) AS ends
+       FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+       WHERE s.user_id = ? AND s.status = 'active' AND s.current_period_start > ? AND p.code != ?
+       GROUP BY p.id ORDER BY starts`,
+    )
+      .bind(u.id, nowIso(), plan.code)
+      .all<{ name: string; starts: string; ends: string }>()
+  ).results;
+  return c.json({
+    plan,
+    later,
+    payments,
+    usage: { ...counts, cv_exports: await usage(c.env, u.id, 'cv_export') },
+  });
 });
 
 billingRoutes.post('/checkout', async (c) => {
@@ -67,11 +83,17 @@ billingRoutes.post('/checkout', async (c) => {
   await rateLimit(c, 'checkout', 10, 3600, u.id);
   const { plan_code } = await body(c, z.object({ plan_code: z.string().max(30) }));
   const plan = await c.env.DB.prepare(
-    'SELECT id, code, name, price_minor, currency FROM plans WHERE code = ? AND active = 1',
+    'SELECT id, code, name, price_minor, currency, sort FROM plans WHERE code = ? AND active = 1',
   )
     .bind(plan_code)
     .first<any>();
   if (!plan || plan.price_minor <= 0) throw badRequest('Choose a paid plan.');
+  // A smaller plan on top of a bigger one would be paid for and add nothing.
+  const current = await userPlan(c.env, u.id);
+  if ((current.rank ?? 0) > plan.sort)
+    throw conflict(
+      `Your ${current.name} plan already includes everything in ${plan.name}, until ${current.period_end?.slice(0, 10)}. You can choose ${plan.name} after that date.`,
+    );
   const provider = paymentProvider(c.env, appUrl(c));
   const enabled = await getConfig(c.env, 'payments.enabled', false);
   if (!provider || (provider.name !== 'mock' && enabled !== true))

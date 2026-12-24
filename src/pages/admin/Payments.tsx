@@ -1,12 +1,13 @@
-import { PageHeader, Spinner, useLoad } from '../../components/ui';
+import { LoadError, PageHeader, Spinner, useLoad } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate, fmtDateTime } from '../../lib/format';
 import { formatMoney } from '../../../shared/money';
 import { StatusPill, Table, Td } from './AdminLayout';
 
 export default function Payments() {
-  const { data, loading } = useLoad(() => api.get('/admin/payments'), []);
-  if (loading || !data) return <Spinner />;
+  const { data, error, loading, reload } = useLoad(() => api.get('/admin/payments'), []);
+  if (loading) return <Spinner />;
+  if (!data) return <LoadError error={error} retry={reload} />;
   return (
     <>
       <PageHeader

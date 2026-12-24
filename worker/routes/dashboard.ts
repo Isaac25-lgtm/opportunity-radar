@@ -23,11 +23,13 @@ dashboardRoutes.get('/', async (c) => {
       .all<any>(),
     c.env.DB.prepare(
       `SELECT ${OPP_LIST_COLUMNS} FROM user_opportunity uo JOIN opportunities o ON o.id = uo.opportunity_id LEFT JOIN sources s ON s.id = o.source_id
-       WHERE uo.user_id = ? AND uo.state = 'saved' AND o.status = 'open' AND o.deadline_at > ? AND o.deadline_at <= ? ORDER BY o.deadline_at LIMIT 6`,
+       WHERE uo.user_id = ? AND uo.state = 'saved' AND o.moderation = 'approved' AND o.status = 'open' AND o.deadline_at > ? AND o.deadline_at <= ? ORDER BY o.deadline_at LIMIT 6`,
     )
       .bind(u.id, now, soon)
       .all<any>(),
-    c.env.DB.prepare("SELECT COUNT(*) AS n FROM user_opportunity WHERE user_id = ? AND state = 'saved'")
+    c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM user_opportunity uo JOIN opportunities o ON o.id = uo.opportunity_id WHERE uo.user_id = ? AND uo.state = 'saved' AND o.moderation = 'approved'",
+    )
       .bind(u.id)
       .first<{ n: number }>(),
     c.env.DB.prepare(

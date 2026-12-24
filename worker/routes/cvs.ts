@@ -17,7 +17,7 @@ import { aiProvider } from '../lib/providers';
 import { returnAiRequest, takeAiRequest } from '../lib/aiBudget';
 import { rateLimit } from '../lib/security';
 import { parseCvText } from '../../shared/cvParser';
-import { incrementUsage, insertWithin, requireFeature, requireWithin, userPlan } from '../lib/store';
+import { incrementUsage, insertWithin, requireFeature, requireWithin, usage, userPlan } from '../lib/store';
 import { newId, nowIso, parseJson } from '../lib/util';
 import {
   analyzeForOpportunity,
@@ -53,17 +53,13 @@ function snapshotStatements(
     env.DB.prepare(
       `INSERT INTO cv_versions (id, cv_id, version, template, data, note, created_at)
        SELECT ?1, ?2, COALESCE(MAX(version), 0) + 1, ?3, ?4, ?5, ?6 FROM cv_versions WHERE cv_id = ?2
-       HAVING ?7 IS NULL OR EXISTS (SELECT 1 FROM cvs WHERE id = ?2 AND updated_at = ?7 AND deleted_at IS NULL)
+       HAVING EXISTS (SELECT 1 FROM cvs WHERE id = ?2 AND (?7 IS NULL OR updated_at = ?7) AND deleted_at IS NULL)
        RETURNING version`,
     ).bind(newId('cvv'), cvId, template, JSON.stringify(data), note.slice(0, 200), nowIso(), base),
     env.DB.prepare(
       'DELETE FROM cv_versions WHERE cv_id = ?1 AND version <= (SELECT MAX(version) - 30 FROM cv_versions WHERE cv_id = ?1)',
     ).bind(cvId),
   ];
-}
-
-async function snapshot(env: Env, cvId: string, template: string, data: CvData, note: string) {
-  await env.DB.batch(snapshotStatements(env, cvId, template, data, note));
 }
 
 /**
@@ -149,16 +145,23 @@ cvRoutes.post('/', async (c) => {
   } else data = emptyCv(u.name, u.email);
   const id = newId('cv');
   const ts = nowIso();
-  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
-    id,
-    user_id: u.id,
-    title: input.title,
-    template: input.template,
-    data: JSON.stringify(data),
-    created_at: ts,
-    updated_at: ts,
-  });
-  await snapshot(c.env, id, input.template, data, 'Created');
+  await insertWithin(
+    c.env,
+    plan,
+    'max_cvs',
+    'CV(s)',
+    'cvs',
+    {
+      id,
+      user_id: u.id,
+      title: input.title,
+      template: input.template,
+      data: JSON.stringify(data),
+      created_at: ts,
+      updated_at: ts,
+    },
+    { also: snapshotStatements(c.env, id, input.template, data, 'Created') },
+  );
   return c.json({ id }, 201);
 });
 
@@ -244,16 +247,23 @@ cvRoutes.post('/:id/duplicate', async (c) => {
   const plan = await userPlan(c.env, u.id);
   const id = newId('cv');
   const ts = nowIso();
-  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
-    id,
-    user_id: u.id,
-    title: `${row.title} (copy)`.slice(0, 150),
-    template: row.template,
-    data: JSON.stringify(data),
-    created_at: ts,
-    updated_at: ts,
-  });
-  await snapshot(c.env, id, row.template, data, 'Duplicated');
+  await insertWithin(
+    c.env,
+    plan,
+    'max_cvs',
+    'CV(s)',
+    'cvs',
+    {
+      id,
+      user_id: u.id,
+      title: `${row.title} (copy)`.slice(0, 150),
+      template: row.template,
+      data: JSON.stringify(data),
+      created_at: ts,
+      updated_at: ts,
+    },
+    { also: snapshotStatements(c.env, id, row.template, data, 'Duplicated') },
+  );
   return c.json({ id }, 201);
 });
 
@@ -297,8 +307,17 @@ cvRoutes.post('/:id/export', async (c) => {
   const plan = await userPlan(c.env, u.id);
   if (format === 'docx') requireFeature(plan, 'docx_export', 'Word (DOCX) export');
   const limit = plan.entitlements.cv_exports_per_month;
-  const used = await incrementUsage(c.env, u.id, 'cv_export', limit);
+  // A cancelled print dialog cannot be seen from here, so the same unchanged CV is free to export again for a day.
+  const again =
+    row.exported_at &&
+    row.updated_at <= row.exported_at &&
+    Date.now() - Date.parse(row.exported_at) < 86400_000;
+  const used = again
+    ? await usage(c.env, u.id, 'cv_export')
+    : await incrementUsage(c.env, u.id, 'cv_export', limit);
   if (used === null) requireWithin(plan, 'cv_exports_per_month', limit, 'CV exports per month');
+  if (!again)
+    await c.env.DB.prepare('UPDATE cvs SET exported_at = ? WHERE id = ?').bind(nowIso(), row.id).run();
   const cv = format === 'pdf' ? { title: row.title, template: row.template, data } : undefined;
   return c.json({ ok: true, used, limit, cv });
 });
@@ -327,17 +346,24 @@ cvRoutes.post('/:id/tailor', async (c) => {
   const copy = tailoredCopy(data, analysis);
   const id = newId('cv');
   const ts = nowIso();
-  await insertWithin(c.env, plan, 'max_cvs', 'CV(s)', 'cvs', {
-    id,
-    user_id: u.id,
-    title: `${row.title} — ${opp.title}`.slice(0, 150),
-    template: row.template,
-    data: JSON.stringify(copy),
-    target_opportunity_id: opp.id,
-    created_at: ts,
-    updated_at: ts,
-  });
-  await snapshot(c.env, id, row.template, copy, `Tailored for ${opp.title}`);
+  await insertWithin(
+    c.env,
+    plan,
+    'max_cvs',
+    'CV(s)',
+    'cvs',
+    {
+      id,
+      user_id: u.id,
+      title: `${row.title} — ${opp.title}`.slice(0, 150),
+      template: row.template,
+      data: JSON.stringify(copy),
+      target_opportunity_id: opp.id,
+      created_at: ts,
+      updated_at: ts,
+    },
+    { also: snapshotStatements(c.env, id, row.template, copy, `Tailored for ${opp.title}`) },
+  );
   return c.json({ analysis, id }, 201);
 });
 

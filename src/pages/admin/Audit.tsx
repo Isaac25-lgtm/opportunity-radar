@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Pagination, PageHeader, Spinner, useLoad } from '../../components/ui';
+import { LoadError, Pagination, PageHeader, Spinner, useLoad } from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { Table, Td } from './AdminLayout';
 
 export default function Audit() {
   const [page, setPage] = useState(1);
-  const { data, loading } = useLoad(() => api.get(`/admin/audit?page=${page}`), [page]);
-  if (loading || !data) return <Spinner />;
+  const { data, error, loading, reload } = useLoad(() => api.get(`/admin/audit?page=${page}`), [page]);
+  if (loading) return <Spinner />;
+  if (!data) return <LoadError error={error} retry={reload} />;
   return (
     <>
       <PageHeader title="Audit log" subtitle="Sensitive actions with actor and time." />

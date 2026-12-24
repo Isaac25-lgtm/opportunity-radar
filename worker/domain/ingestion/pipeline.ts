@@ -178,7 +178,9 @@ async function processTask(env: Env, taskId: string, now: Date, fetcher?: typeof
       )
         .bind(ts, source.id, ts)
         .run();
-    if (result.complete && result.items.length > 0) await markMissing(env, source.id, task.run_id, now);
+    // An empty list counts: an employer may have closed every vacancy. Not when we could read none of it, though.
+    if (result.complete && (result.items.length > 0 || !result.skipped))
+      await markMissing(env, source.id, task.run_id, now);
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE ingestion_tasks SET status = 'done', lease_until = NULL, last_error = NULL, items_seen = ?, items_new = ?, items_updated = ?, updated_at = ? WHERE id = ?`,
@@ -357,6 +359,12 @@ export async function upsertItems(
     // New source record: find an existing canonical opportunity (cross-source dedupe) or create one.
     const key = keys.get(item.external_id)!;
     let oppId = byKey.get(key) ?? findTwin(twins, item);
+    // The first we hear of it is that it ended: nothing to show.
+    if (!oppId && (item.status_hint === 'cancelled' || item.status_hint === 'closed')) {
+      stats.seen--;
+      stats.invalid++;
+      continue;
+    }
     if (oppId) {
       await env.DB.prepare(
         `INSERT INTO source_records (id, source_id, external_id, opportunity_id, url, content_hash, first_seen_at, last_seen_at, last_run_id)
@@ -401,7 +409,7 @@ export async function upsertItems(
         item.deadline_at,
         item.deadline_tz,
         item.deadline_note,
-        item.status_hint === 'cancelled' ? 'cancelled' : item.status_hint === 'closed' ? 'closed' : 'open',
+        'open',
         item.verification,
         JSON.stringify(item.meta),
         JSON.stringify(req),
@@ -482,6 +490,7 @@ async function applyUpdate(
   const set: Record<string, unknown> = { last_seen_at: ts, last_checked_at: ts };
   /** Something changed that could make this right for people who were not told before. */
   let news = false;
+  let valueChange: [string, string] | null = null;
 
   // Verification/URLs: only ever upgrade trust; never replace an official URL with an aggregator URL.
   const curRank = VERIFICATION_RANK[cur.verification] ?? 0;
@@ -492,7 +501,23 @@ async function applyUpdate(
     if (item.application_url) set.application_url = item.application_url;
     events.push(['verified', { from: cur.verification, to: item.verification }]);
   }
-  if (!opts.mergeOnly) {
+  // The end of a tender or grant, from its own source or another at least as good. The notice may hold hardly any
+  // text, so only the status is taken from it.
+  const ended = item.status_hint === 'cancelled' || item.status_hint === 'closed' ? item.status_hint : null;
+  if (ended) {
+    if (opts.mergeOnly && newRank < curRank) return false;
+    if (
+      cur.status !== ended &&
+      (ended === 'cancelled' || ['open', 'status_uncertain'].includes(cur.status))
+    ) {
+      set.status = ended;
+      events.push([
+        'status_changed',
+        { from: cur.status, to: ended, evidence: ended === 'cancelled' ? 'source notice' : 'source status' },
+      ]);
+    }
+    if (!opts.mergeOnly) set.content_hash = hash;
+  } else if (!opts.mergeOnly) {
     set.deadline_note = item.deadline_note;
     if ((cur.deadline_at ?? null) !== (item.deadline_at ?? null)) {
       set.deadline_at = item.deadline_at;
@@ -512,13 +537,7 @@ async function applyUpdate(
       set.application_url = item.application_url;
       events.push(['url_changed', { from: cur.application_url, to: item.application_url }]);
     }
-    if (item.status_hint === 'cancelled' && cur.status !== 'cancelled') {
-      set.status = 'cancelled';
-      events.push(['status_changed', { from: cur.status, to: 'cancelled', evidence: 'source notice' }]);
-    } else if (item.status_hint === 'closed' && cur.status === 'open') {
-      set.status = 'closed';
-      events.push(['status_changed', { from: cur.status, to: 'closed', evidence: 'source status' }]);
-    } else if (cur.status === 'status_uncertain' && !set.status) set.status = 'open';
+    if (cur.status === 'status_uncertain' && !set.status) set.status = 'open';
     if (item.title !== cur.title || item.description !== cur.description) {
       set.title = item.title;
       set.description = item.description;
@@ -529,6 +548,12 @@ async function applyUpdate(
     const oldMeta = parseJson<Record<string, unknown>>(cur.meta, {});
     if (oldMeta.opp_status === 'forecasted' && item.meta.opp_status !== 'forecasted') news = true;
     set.meta = JSON.stringify({ ...oldMeta, ...item.meta });
+    if (oldMeta.value && item.meta.value && oldMeta.value !== item.meta.value) {
+      // It may now suit other companies, and no longer suit those who saved it.
+      news = true;
+      valueChange = [String(oldMeta.value), String(item.meta.value)];
+      events.push(['amended', { value_from: valueChange[0], value_to: valueChange[1] }]);
+    }
     // Where the work is, and who may do it, can change without the text changing. Hand-checked listings are
     // never overwritten; the change is recorded so an administrator can review it.
     const next = JSON.stringify(requirementsSchema.parse(item.requirements ?? {}));
@@ -573,30 +598,45 @@ async function applyUpdate(
   const statusChange = events.find(([k]) => k === 'status_changed');
   if (statusChange) {
     const to = String(statusChange[1].to);
-    if (to === 'cancelled' || to === 'closed')
-      stmts.push(...savedUsersStatusNotifications(env, oppId, cur.title, to, ts));
+    if (to === 'cancelled' || to === 'closed') stmts.push(statusNotice(env, oppId, cur.title, to, ts));
   }
+  if (valueChange)
+    stmts.push(
+      tellFollowers(
+        env,
+        oppId,
+        `Contract value changed: ${cur.title.slice(0, 120)}`,
+        `The published value moved from ${valueChange[0]} to ${valueChange[1]}.`,
+        `value:${oppId}:${valueChange[1]}`,
+        ts,
+      ),
+    );
   if (set.deadline_at !== undefined && cur.deadline_at && set.deadline_at)
     stmts.push(...deadlineMoved(env, oppId, cur.title, cur.deadline_at, String(set.deadline_at), ts));
   await env.DB.batch(stmts);
   return events.length > 0 || !opts.mergeOnly;
 }
 
+/** One notice to everyone who saved this or is still preparing an application for it. */
+function tellFollowers(env: Env, oppId: string, title: string, body: string, key: string, ts: string) {
+  return env.DB.prepare(
+    `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
+     SELECT 'ntf_' || lower(hex(randomblob(10))), who.user_id, 'status_change', ?1, ?2, ?3, ?4, ?5, ?6
+     FROM (SELECT user_id FROM user_opportunity WHERE opportunity_id = ?4 AND state = 'saved'
+           UNION SELECT user_id FROM applications WHERE opportunity_id = ?4 AND deleted_at IS NULL
+             AND status IN ('interested','preparing')) who`,
+  ).bind(title, body, `/app/opportunities/${oppId}`, oppId, key, ts);
+}
+
 /** Tell people who saved or track this, and move tracker entries that still used the published date. */
 function deadlineMoved(env: Env, oppId: string, title: string, from: string, to: string, ts: string) {
   const later = Date.parse(to) > Date.parse(from);
   return [
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
-       SELECT 'ntf_' || lower(hex(randomblob(10))), who.user_id, 'status_change', ?1, ?2, ?3, ?4, ?5, ?6
-       FROM (SELECT user_id FROM user_opportunity WHERE opportunity_id = ?4 AND state = 'saved'
-             UNION SELECT user_id FROM applications WHERE opportunity_id = ?4 AND deleted_at IS NULL
-               AND status IN ('interested','preparing')) who`,
-    ).bind(
+    tellFollowers(
+      env,
+      oppId,
       `Deadline ${later ? 'extended' : 'brought forward'}: ${title.slice(0, 120)}`,
       `The closing date moved from ${from.slice(0, 10)} to ${to.slice(0, 10)}.`,
-      `/app/opportunities/${oppId}`,
-      oppId,
       `deadline-moved:${oppId}:${to}`,
       ts,
     ),
@@ -607,22 +647,15 @@ function deadlineMoved(env: Env, oppId: string, title: string, from: string, to:
   ];
 }
 
-function savedUsersStatusNotifications(env: Env, oppId: string, title: string, status: string, ts: string) {
-  return [
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
-       SELECT 'ntf_' || lower(hex(randomblob(10))), uo.user_id, 'status_change', ?, ?, ?, ?, ?, ?
-       FROM user_opportunity uo WHERE uo.opportunity_id = ? AND uo.state = 'saved'`,
-    ).bind(
-      `Status update: ${title.slice(0, 120)}`,
-      `The source now shows this opportunity as ${status}.`,
-      `/app/opportunities/${oppId}`,
-      oppId,
-      `status:${oppId}:${status}`,
-      ts,
-      oppId,
-    ),
-  ];
+export function statusNotice(env: Env, oppId: string, title: string, status: string, ts: string) {
+  return tellFollowers(
+    env,
+    oppId,
+    `Status update: ${title.slice(0, 120)}`,
+    `The source now shows this opportunity as ${status}.`,
+    `status:${oppId}:${status}`,
+    ts,
+  );
 }
 
 /** Records not seen in a complete listing for N consecutive runs become "status uncertain" (never closed on one miss). */

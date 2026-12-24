@@ -2,6 +2,7 @@ import { Play, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { OPPORTUNITY_CATEGORIES } from '../../../shared/constants';
 import {
+  LoadError,
   Button,
   ErrorAlert,
   Modal,
@@ -41,7 +42,7 @@ const BLANK = {
 
 export default function Sources() {
   const toast = useToast();
-  const { data, loading, reload } = useLoad(() => api.get('/admin/sources'), []);
+  const { data, error, loading, reload } = useLoad(() => api.get('/admin/sources'), []);
   const [edit, setEdit] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const runOne = async (id: string) => {
@@ -69,8 +70,10 @@ export default function Sources() {
         }
       />
       <ErrorAlert error={err} className="mb-4" />
-      {loading || !data ? (
+      {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : (
         <Table head={['Source', 'Type / connector', 'Health', 'Items', 'Enabled', '']}>
           {data.sources.map((s: any) => (

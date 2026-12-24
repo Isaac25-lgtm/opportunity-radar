@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
 import { applicationInputSchema } from '../../shared/schemas';
 import { requireUser } from '../lib/auth';
 import { badRequest, body, notFound } from '../lib/http';
@@ -54,6 +54,15 @@ async function validateRefs(
       throw notFound('Document not found.');
 }
 
+const trackedId = async (env: Env, userId: string, oppId: string) =>
+  (
+    await env.DB.prepare(
+      'SELECT id FROM applications WHERE user_id = ? AND opportunity_id = ? AND deleted_at IS NULL',
+    )
+      .bind(userId, oppId)
+      .first<{ id: string }>()
+  )?.id;
+
 applicationRoutes.get('/', async (c) => {
   const u = requireUser(c);
   const kind = c.req.query('kind');
@@ -73,40 +82,58 @@ applicationRoutes.post('/', async (c) => {
   const input = await body(c, applicationInputSchema);
   await validateRefs(c, u.id, input);
   const plan = await userPlan(c.env, u.id);
-  if (input.opportunity_id) {
-    const dup = await c.env.DB.prepare(
-      'SELECT id FROM applications WHERE user_id = ? AND opportunity_id = ? AND deleted_at IS NULL',
-    )
-      .bind(u.id, input.opportunity_id)
-      .first<any>();
-    if (dup) return c.json({ id: dup.id, existing: true });
-  }
+  const dup = input.opportunity_id && (await trackedId(c.env, u.id, input.opportunity_id));
+  if (dup) return c.json({ id: dup, existing: true });
   const id = newId('app');
   const ts = nowIso();
-  await insertWithin(c.env, plan, 'max_tracked', 'tracked applications/bids', 'applications', {
-    id,
-    user_id: u.id,
-    profile_id: input.profile_id,
-    opportunity_id: input.opportunity_id,
-    kind: input.kind,
-    title: input.title,
-    organization: input.organization,
-    status: input.status,
-    applied_at: isoOrNull(input.applied_at),
-    follow_up_at: isoOrNull(input.follow_up_at),
-    deadline_at: isoOrNull(input.deadline_at),
-    notes: input.notes,
-    cv_id: input.cv_id,
-    document_ids: JSON.stringify(input.document_ids),
-    created_at: ts,
-    updated_at: ts,
-  });
+  const added = await insertWithin(
+    c.env,
+    plan,
+    'max_tracked',
+    'tracked applications/bids',
+    'applications',
+    {
+      id,
+      user_id: u.id,
+      profile_id: input.profile_id,
+      opportunity_id: input.opportunity_id,
+      kind: input.kind,
+      title: input.title,
+      organization: input.organization,
+      status: input.status,
+      applied_at: isoOrNull(input.applied_at),
+      follow_up_at: isoOrNull(input.follow_up_at),
+      deadline_at: isoOrNull(input.deadline_at),
+      notes: input.notes,
+      cv_id: input.cv_id,
+      document_ids: JSON.stringify(input.document_ids),
+      created_at: ts,
+      updated_at: ts,
+    },
+    input.opportunity_id ? { once: 'opportunity_id' } : {},
+  );
+  // The same listing was tracked by another request a moment ago.
+  if (!added) return c.json({ id: await trackedId(c.env, u.id, input.opportunity_id!), existing: true });
   return c.json({ id }, 201);
 });
 
 applicationRoutes.put('/:id', async (c) => {
   const u = requireUser(c);
   const input = await body(c, applicationInputSchema);
+  // A CV or file deleted while this was open must not stop the rest from being saved: it is taken off.
+  const mine = async (table: 'cvs' | 'documents', ids: string[]) =>
+    (
+      await c.env.DB.prepare(
+        `SELECT id FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
+      )
+        .bind(u.id, JSON.stringify(ids))
+        .all<{ id: string }>()
+    ).results.map((r) => r.id);
+  const files = input.document_ids.length ? await mine('documents', input.document_ids) : [];
+  const cv = input.cv_id ? ((await mine('cvs', [input.cv_id]))[0] ?? null) : null;
+  const removed = files.length < new Set(input.document_ids).size || cv !== (input.cv_id ?? null);
+  input.document_ids = files;
+  input.cv_id = cv;
   await validateRefs(c, u.id, input);
   const r = await c.env.DB.prepare(
     `UPDATE applications SET kind = ?, title = ?, organization = ?, status = ?, applied_at = ?, follow_up_at = ?, deadline_at = ?, notes = ?, cv_id = ?, document_ids = ?, profile_id = ?, updated_at = ?
@@ -130,7 +157,7 @@ applicationRoutes.put('/:id', async (c) => {
     )
     .run();
   if (!r.meta.changes) throw notFound('Application not found.');
-  return c.json({ ok: true });
+  return c.json({ ok: true, removed });
 });
 
 applicationRoutes.delete('/:id', async (c) => {

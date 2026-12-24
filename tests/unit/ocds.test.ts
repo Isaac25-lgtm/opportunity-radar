@@ -27,10 +27,25 @@ describe('open contracting tenders', () => {
     expect(i.deadline_at).toBe('2027-01-29T14:30:00.000Z'); // 16:30 in South Africa
     expect(i.requirements).toMatchObject({ applicant_type: 'business', procurement_categories: ['goods'] });
   });
-  it('reads the kind of request and leaves out finished procurements', () => {
+  it('reads the kind of request and says when a procurement ended', () => {
     const rfq = mapOcds(release('2', { procurementMethodDetails: 'Request for Quotation' }), config, source)!;
     expect(rfq.category).toBe('rfq');
-    expect(mapOcds(release('3', { status: 'complete' }), config, source)).toBeNull();
+    const status = (s: string) => mapOcds(release('3', { status: s }), config, source)?.status_hint;
+    expect(['active', 'complete', 'unsuccessful', 'withdrawn', 'cancelled', 'planned'].map(status)).toEqual([
+      'open',
+      'closed',
+      'closed',
+      'cancelled',
+      'cancelled',
+      undefined,
+    ]);
+    // A withdrawal may carry no text.
+    const bare = mapOcds(
+      { ocid: 'x-1', date: '2026-12-24', tender: { status: 'withdrawn' } },
+      config,
+      source,
+    );
+    expect(bare).toMatchObject({ external_id: 'x-1', status_hint: 'cancelled' });
   });
   it('steps around a record that breaks the portal instead of losing the page', async () => {
     // Record 7 of 60 makes any page containing it fail.
@@ -48,6 +63,28 @@ describe('open contracting tenders', () => {
     );
     expect(r.items).toHaveLength(58); // only 7 and its neighbour in the smallest piece are lost
     expect(r.skipped).toBe(2);
+  });
+
+  it('goes by the latest release of a tender, in whatever order they arrive', async () => {
+    const read = async (order: number[]) => {
+      const versions = [
+        { ...release('9'), date: '2026-12-20T00:00:00Z' },
+        { ...release('9', { status: 'withdrawn' }), date: '2026-12-22T00:00:00Z' },
+      ];
+      const r = await ocdsConnector.fetch(
+        source,
+        { ...config, url: 'https://ocds.example.org/feed', pages: 1 },
+        {
+          env: {} as any,
+          fetcher: (async () =>
+            Response.json({ releases: order.map((i) => versions[i]) })) as unknown as typeof fetch,
+          now: new Date('2026-12-24'),
+        },
+      );
+      return r.items.map((i) => i.status_hint);
+    };
+    expect(await read([1, 0])).toEqual(['cancelled']);
+    expect(await read([0, 1])).toEqual(['cancelled']);
   });
 
   it('says how far back a newest-first feed was read, and nothing when the order is unknown', async () => {

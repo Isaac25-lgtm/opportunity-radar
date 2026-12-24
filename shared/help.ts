@@ -29,7 +29,7 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
       ],
       [
         'How do I download my CV?',
-        'Open the CV, then use “Download PDF”. This opens your browser’s print dialog — choose “Save as PDF”. Word export is included in every paid plan.',
+        'Open the CV, then use “Download PDF”. This opens your browser’s print dialog — choose “Save as PDF”. If you cancel the dialog, or print the same unchanged CV again within a day, it still counts as one export. Word export is included in every paid plan.',
       ],
       [
         'Can I get an ordinary CV with no colour?',
@@ -92,6 +92,10 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
       [
         'Does my plan renew automatically?',
         'No. Each payment covers one month. You can pay again at any time; time is added to your current period.',
+      ],
+      [
+        'Can I change my plan before the month ends?',
+        'Yes, to a bigger one. It starts at once, and the days left on your current plan are kept and used when the bigger one ends. A smaller plan can be chosen after the bigger one has ended, because the bigger one already includes everything in it.',
       ],
     ],
   ],

@@ -6,7 +6,7 @@ import { requireUser } from '../lib/auth';
 import { badRequest, body } from '../lib/http';
 import { rateLimit } from '../lib/security';
 import { emailProvider } from '../lib/providers';
-import { userPlan, VISIBLE_NOTIFICATION } from '../lib/store';
+import { defaultMinScore, userPlan, VISIBLE_NOTIFICATION } from '../lib/store';
 import { newId, nowIso, parseJson } from '../lib/util';
 import { isPushEndpoint, pushKey, sendPush } from '../lib/webPush';
 
@@ -146,7 +146,7 @@ notificationRoutes.get('/prefs', async (c) => {
         in_app_enabled: true,
         frequency: 'weekly',
         categories: ['new_match', 'deadline', 'follow_up', 'status_change'],
-        min_score: 60,
+        min_score: await defaultMinScore(c.env),
         quiet_start: null,
         quiet_end: null,
       };

@@ -4,7 +4,7 @@ import type { AppEnv } from '../env';
 import { destroySession, requireUser } from '../lib/auth';
 import { verifyPassword } from '../lib/crypto';
 import { badRequest, body } from '../lib/http';
-import { documentStore } from '../lib/providers';
+import { markFiles, removeFiles } from '../lib/files';
 import { audit } from '../lib/store';
 import { nowIso } from '../lib/util';
 
@@ -80,8 +80,6 @@ accountRoutes.post('/delete-account', async (c) => {
       .bind(u.id)
       .all<{ storage_key: string }>()
   ).results;
-  const store = documentStore(c.env);
-  for (const d of docs) await store.delete(d.storage_key);
   const ts = nowIso();
   const tomb = `deleted+${u.id}@deleted.invalid`;
   await c.env.DB.batch([
@@ -90,6 +88,7 @@ accountRoutes.post('/delete-account', async (c) => {
     c.env.DB.prepare('DELETE FROM notification_prefs WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM usage_counters WHERE user_id = ?').bind(u.id),
+    markFiles(c.env, 'SELECT storage_key FROM documents WHERE user_id = ?', u.id),
     c.env.DB.prepare('DELETE FROM documents WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM cvs WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM cover_letters WHERE user_id = ?').bind(u.id),
@@ -104,6 +103,10 @@ accountRoutes.post('/delete-account', async (c) => {
       "UPDATE users SET email = ?, name = 'Deleted user', password_hash = 'x', currency = NULL, status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?",
     ).bind(tomb, ts, ts, u.id),
   ]);
+  await removeFiles(
+    c.env,
+    docs.map((d) => d.storage_key),
+  );
   await audit(c.env, u.id, 'user.deleted', 'user', u.id);
   await destroySession(c);
   return c.json({ ok: true });

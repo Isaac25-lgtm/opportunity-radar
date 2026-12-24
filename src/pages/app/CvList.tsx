@@ -6,6 +6,7 @@ import { formatLimit } from '../../../shared/entitlements';
 import { CvThumb } from '../../components/CvThumb';
 import { NewLetterModal } from '../../components/LetterForm';
 import {
+  LoadError,
   Button,
   EmptyState,
   ErrorAlert,
@@ -73,6 +74,8 @@ export default function CvList() {
       {tab === 'cvs' &&
         (cvs.loading ? (
           <Spinner />
+        ) : !cvs.data ? (
+          <LoadError error={cvs.error} retry={cvs.reload} />
         ) : cvs.data?.cvs.length ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {cvs.data.cvs.map((c) => (
@@ -188,6 +191,8 @@ export default function CvList() {
       {tab === 'letters' &&
         (letters.loading ? (
           <Spinner />
+        ) : !letters.data ? (
+          <LoadError error={letters.error} retry={letters.reload} />
         ) : letters.data?.letters.length ? (
           <ul className="card divide-y divide-ink-100">
             {letters.data.letters.map((l) => (

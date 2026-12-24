@@ -2,7 +2,7 @@ import { Briefcase, Building2, GraduationCap, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PROFILE_TYPES } from '../../../shared/constants';
 import { SEGMENT_LABELS, formatLimit } from '../../../shared/entitlements';
-import { Alert, PageHeader, Progress, Spinner, useLoad } from '../../components/ui';
+import { LoadError, Alert, PageHeader, Progress, Spinner, useLoad } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { relTime } from '../../lib/format';
@@ -12,8 +12,9 @@ export const PROFILE_ICONS = { career: Briefcase, academic: GraduationCap, busin
 
 export default function Profiles() {
   const { me } = useAuth();
-  const { data, loading } = useLoad(() => api.get<{ profiles: any[] }>('/profiles'), []);
-  if (loading || !data) return <Spinner />;
+  const { data, error, loading, reload } = useLoad(() => api.get<{ profiles: any[] }>('/profiles'), []);
+  if (loading) return <Spinner />;
+  if (!data) return <LoadError error={error} retry={reload} />;
   const byType = Object.fromEntries(data.profiles.map((p) => [p.type, p]));
   const limit = me.plan?.entitlements.max_profiles ?? 1;
   const atLimit = limit >= 0 && data.profiles.length >= limit;

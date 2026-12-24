@@ -8,7 +8,7 @@ import {
   type Entitlements,
 } from '../../../shared/entitlements';
 import { PlanCards, PriceNote, usePlans } from '../../components/PlanCards';
-import { Alert, Spinner } from '../../components/ui';
+import { LoadError, Alert, Spinner } from '../../components/ui';
 
 export function PlanValue({ k, v }: { k: keyof Entitlements; v: Entitlements[keyof Entitlements] }) {
   if (typeof v === 'boolean')
@@ -24,8 +24,14 @@ export function PlanValue({ k, v }: { k: keyof Entitlements; v: Entitlements[key
 }
 
 export default function Pricing() {
-  const { data, loading } = usePlans();
-  if (loading || !data) return <Spinner className="min-h-[50vh]" />;
+  const { data, error, loading, reload } = usePlans();
+  if (loading) return <Spinner className="min-h-[50vh]" />;
+  if (!data)
+    return (
+      <div className="container-page py-14">
+        <LoadError error={error} retry={reload} />
+      </div>
+    );
   // Segments get their own rows; the remaining limits follow.
   const keys = (Object.keys(ENTITLEMENT_LABELS) as Array<keyof Entitlements>).filter(
     (k) => k !== 'profile_types',

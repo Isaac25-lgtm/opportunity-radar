@@ -524,6 +524,9 @@ describe('CV builder API', () => {
     // Free plan: second CV refused, DOCX refused, PDF allowed 5 times
     expect((await c.post('/api/cvs', { title: 'Second' })).status).toBe(402);
     expect((await c.post(`/api/cvs/${cv.json.id}/export`, { format: 'docx' })).status).toBe(402);
+    const edited = () =>
+      env.DB.prepare("UPDATE cvs SET updated_at = '2999-01-01' WHERE id = ?").bind(cv.json.id).run();
+    await edited();
     const exports = await Promise.all(
       Array.from({ length: 6 }, () => c.post(`/api/cvs/${cv.json.id}/export`, { format: 'pdf' })),
     );

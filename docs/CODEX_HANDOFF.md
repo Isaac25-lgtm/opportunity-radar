@@ -1,6 +1,6 @@
 # Codex handoff — Opportunity Radar
 
-Date: 24 December 2026 · Production: https://opportunity-radar.omodingisaac123.workers.dev
+Date: 25 December 2026 · Production: https://opportunity-radar.omodingisaac123.workers.dev
 
 Sections 1 to 6 describe the December release and the current state. From section 7 on is the November history: still
 useful for the reasons behind the design, but where the two differ, the first part is right.
@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
-| Live Worker version | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1` at 100%                                                           |
-| Rollback version    | `95c40d3f-9d08-4a47-8a75-b1874f3c006b`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
-| Migrations          | `0001` to `0011` applied to production, all additive                                                     |
-| Tests               | 527 passing (Vitest). They need no local server: `npx vitest run`                                        |
+| Live Worker version | `995e55f9-3fbb-4633-8517-824adb2beeb8` at 100%                                                           |
+| Rollback version    | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Migrations          | `0001` to `0012` applied to production, all additive                                                     |
+| Tests               | 546 passing (Vitest). They need no local server: `npx vitest run`                                        |
 | Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
 
 ## 2. What the owner asked for in December
@@ -139,11 +139,50 @@ An outside audit of `13bfb59` was checked against the code. These were real and 
 Left as they are, on purpose: ranking reads up to 5,000 open listings (about 1,300 now), 25 devices per run, documents in KV.
 Revisit them before a large campaign.
 
+## 4f. Fixes after the second audit
+
+A second outside audit (of `fdc4c4a`) was checked the same way. Fixed, with tests in `tests/integration/lifecycle.test.ts`,
+`ingestion.test.ts` and `tests/unit/ocds.test.ts` unless noted. 19 of these tests fail on the code before this release.
+
+**Plans.** Paid periods never overlap (`activateSubscription` in `worker/domain/payments/service.ts`):
+
+- the same plan again adds a month; the date shown is the end of everything paid for;
+- a bigger plan starts at once and what is left of the smaller one moves behind it;
+- a smaller plan is refused at checkout while a bigger one runs; if its payment is confirmed late, it starts after the bigger one;
+- after a refund, later periods move forward so there is no gap. Plans are compared by `plans.sort`: keep it in order.
+
+**Listings.** Tender feeds go by the newest release of each tender, so a withdrawal or an award takes the listing down, and those
+who saved or track it are told. A changed contract value is an amendment and can alert other companies. A source that truthfully
+returns an empty list now counts as an answer (three in a row, as before). A list cut off at 500 no longer makes the rest look gone.
+
+**Reminders and email.** No deadline reminder for a tracked listing that was cancelled or closed. No email for a match that was
+dismissed, or a listing taken down, while the email waited. Listings taken down also leave the home page.
+
+**Files and tracker.** Every file to delete is first written to `file_deletions` (migration 0012) in the same transaction, and
+deleted again by the schedule an hour later (`worker/lib/files.ts`). Use `markFiles` and `removeFiles` for any new deletion. A deleted
+CV or file is taken off a tracked application instead of blocking the save. A listing is tracked once. A CV and its first version
+are written together (`insertWithin` takes extra statements in `also`).
+
+**Exports.** The browser cannot say whether printing was cancelled, so printing the same unchanged CV within 24 hours is free
+(`cvs.exported_at`).
+
+**Screens** (checked in Chrome with blocked requests, no unit test). A sign-out that does not reach the server says so and stays
+signed in. Pages that cannot load show the error and "Try again": use `LoadError` with `useLoad`.
+
+**Administrators.** Paying members are counted once and only while paying. Merging listings keeps matches and alerts.
+`alerts.min_score_default` is now used for new accounts.
+
+**Health.** `GET /api/health` also lists `problems` (failing steps or sources, old exchange rates, waiting emails, payments to
+review). It answers 503 only when the database is down, the schedule stopped or no source was read for a day. A monitor can also
+look for `"problems":[]`.
+
+Checked and not changed: the World Bank limit is 800 notices and 414 are open; if it is passed, nothing is closed by mistake.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 527 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 546 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |

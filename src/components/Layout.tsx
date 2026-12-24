@@ -22,7 +22,7 @@ import { useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
 import { CurrencyPicker } from './CurrencyPicker';
 import { Popups } from './Popups';
-import { ButtonLink, Spinner, cx } from './ui';
+import { ButtonLink, Spinner, cx, useToast } from './ui';
 
 export const BRAND_NAVY = '#0b1f44';
 export const BRAND_GREEN = '#2bb24c';
@@ -295,6 +295,7 @@ const APP_NAV = [
 
 function UserMenu() {
   const { me, signOut } = useAuth();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -354,8 +355,12 @@ function UserMenu() {
           ))}
           <button
             onClick={async () => {
-              await signOut();
-              nav('/');
+              try {
+                await signOut();
+                nav('/');
+              } catch {
+                toast('You are still signed in: we could not reach the server. Please try again.', 'bad');
+              }
             }}
             className="flex w-full items-center gap-3 border-t border-ink-100 px-4 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50"
           >

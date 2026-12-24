@@ -9,7 +9,7 @@ import {
   type Entitlements,
 } from '../../shared/entitlements';
 import { emailProvider } from '../lib/providers';
-import { getConfig, getWeights, setConfig } from '../lib/store';
+import { defaultMinScore, getConfig, getWeights, setConfig } from '../lib/store';
 import { addMinutes, log, newId, nowIso, parseJson } from '../lib/util';
 import { isRecommendable, matchProfile, profileAccepts } from './matching';
 import { toMatchOpportunity, toProfileRecord } from './feed';
@@ -117,6 +117,7 @@ export async function processMatchAlerts(env: Env, now = new Date(), maxOpps = 2
 
   const weights = await getWeights(env);
   const plans = await loadPlans(env);
+  const minScore = await defaultMinScore(env);
 
   const ts = nowIso(now);
   let created = 0;
@@ -138,7 +139,7 @@ export async function processMatchAlerts(env: Env, now = new Date(), maxOpps = 2
     ).results;
     const stmts: D1PreparedStatement[] = [];
     for (const p of profiles) {
-      const prefs: Prefs = p.frequency ? p : DEFAULT_PREFS;
+      const prefs: Prefs = p.frequency ? p : { ...DEFAULT_PREFS, min_score: minScore };
       if (prefs.frequency === 'off' || !parseJson<string[]>(prefs.categories, []).includes('new_match'))
         continue;
       const plan = plans.byId.get(p.plan_id) ?? plans.free;
@@ -250,7 +251,9 @@ export async function processReminders(env: Env, now = new Date()) {
                 'Your tracked ' || a.kind || ' is due ' || substr(a.deadline_at, 1, 10) || ' ' || substr(a.deadline_at, 12, 5) || ' UTC.',
                 '/app/tracker', a.opportunity_id, 'appdeadline:' || a.id || ':' || a.deadline_at || ':' || ?2, ?3
          FROM applications a LEFT JOIN notification_prefs np ON np.user_id = a.user_id
-         WHERE a.deleted_at IS NULL AND a.status IN ${UNSENT} AND a.deadline_at > ?4 AND a.deadline_at <= ?5 AND ${WANTS('deadline')}`,
+         LEFT JOIN opportunities o ON o.id = a.opportunity_id
+         WHERE a.deleted_at IS NULL AND (o.id IS NULL OR (o.status NOT IN ('cancelled','closed') AND o.moderation != 'rejected'))
+           AND a.status IN ${UNSENT} AND a.deadline_at > ?4 AND a.deadline_at <= ?5 AND ${WANTS('deadline')}`,
       ).bind(w.title, w.key, ts, at(w.from), at(w.to)),
     ]),
     env.DB.prepare(
@@ -382,7 +385,8 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
   const rows = (
     await env.DB.prepare(
       `SELECT d.id, d.attempts, n.title, n.body, n.link, n.kind, n.opportunity_id, u.email, u.status AS user_status, u.timezone, np.quiet_start, np.quiet_end, np.email_enabled,
-              o.application_url, o.official_url, o.source_url, o.verification, o.deadline_at, o.status AS opp_status
+              o.application_url, o.official_url, o.source_url, o.verification, o.deadline_at, o.status AS opp_status, o.moderation,
+              EXISTS (SELECT 1 FROM user_opportunity uo WHERE uo.user_id = d.user_id AND uo.opportunity_id = n.opportunity_id AND uo.state = 'dismissed') AS dismissed
        FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id JOIN users u ON u.id = d.user_id
        LEFT JOIN notification_prefs np ON np.user_id = d.user_id
        LEFT JOIN opportunities o ON o.id = n.opportunity_id
@@ -410,9 +414,14 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
     // Never send "apply now" for something that closed while the email waited.
     const over =
       (r.deadline_at && Date.parse(r.deadline_at) < now.getTime()) ||
-      ['closed', 'expired', 'cancelled'].includes(r.opp_status);
+      ['closed', 'expired', 'cancelled'].includes(r.opp_status) ||
+      r.moderation === 'rejected';
     if (over && (r.kind === 'new_match' || r.kind === 'deadline')) {
       await skip(r.id, 'opportunity closed before sending');
+      continue;
+    }
+    if (r.dismissed && r.kind === 'new_match') {
+      await skip(r.id, 'dismissed by user');
       continue;
     }
     const hour = localHour(now, r.timezone || DEFAULT_TZ);

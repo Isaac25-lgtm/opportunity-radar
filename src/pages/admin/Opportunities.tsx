@@ -3,7 +3,16 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CATEGORY_LABELS } from '../../../shared/constants';
 import { VerificationBadge, type OppSummary } from '../../components/opportunity';
-import { Button, ErrorAlert, PageHeader, SelectInput, Spinner, useLoad, useToast } from '../../components/ui';
+import {
+  LoadError,
+  Button,
+  ErrorAlert,
+  PageHeader,
+  SelectInput,
+  Spinner,
+  useLoad,
+  useToast,
+} from '../../components/ui';
 import { api, qs } from '../../lib/api';
 import { fmtDate, relTime } from '../../lib/format';
 import { StatusPill, Table, Td } from './AdminLayout';
@@ -20,7 +29,10 @@ export default function Opportunities() {
   };
   const [q, setQ] = useState(f.q);
   const [err, setErr] = useState<unknown>(null);
-  const { data, loading, reload } = useLoad(() => api.get(`/admin/opportunities${qs(f)}`), [sp.toString()]);
+  const { data, error, loading, reload } = useLoad(
+    () => api.get(`/admin/opportunities${qs(f)}`),
+    [sp.toString()],
+  );
   const set = (k: string, v: string) => {
     const n = new URLSearchParams(sp);
     if (v) n.set(k, v);
@@ -106,8 +118,10 @@ export default function Opportunities() {
         </label>
       </div>
       <ErrorAlert error={err} className="mb-4" />
-      {loading || !data ? (
+      {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : (
         <Table
           head={['Opportunity', 'Category', 'State', 'Deadline', 'Checked', '']}

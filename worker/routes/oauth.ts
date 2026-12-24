@@ -16,7 +16,7 @@ import { safeNext } from '../../shared/redirect';
 import { createSession, isBootstrapAdmin } from '../lib/auth';
 import { fromB64url, randomToken, toB64url } from '../lib/crypto';
 import { rateLimit } from '../lib/security';
-import { audit } from '../lib/store';
+import { audit, defaultMinScore } from '../lib/store';
 import { log, newId, nowIso } from '../lib/util';
 
 export const oauthRoutes = new Hono<AppEnv>();
@@ -179,15 +179,15 @@ oauthRoutes.get('/google/callback', async (c) => {
       isNew = true;
       const role = isBootstrapAdmin(c.env, claims.email) ? 'admin' : 'user';
       const name = claims.name || claims.email.split('@')[0];
+      const minScore = await defaultMinScore(c.env);
       await c.env.DB.batch([
         // No usable password: password sign-in stays closed until the person sets one.
         c.env.DB.prepare(
           'INSERT INTO users (id, email, password_hash, name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         ).bind(userId, claims.email, `oauth$${randomToken(16)}`, name, role, ts, ts),
-        c.env.DB.prepare('INSERT INTO notification_prefs (user_id, updated_at) VALUES (?, ?)').bind(
-          userId,
-          ts,
-        ),
+        c.env.DB.prepare(
+          'INSERT INTO notification_prefs (user_id, min_score, updated_at) VALUES (?, ?, ?)',
+        ).bind(userId, minScore, ts),
         identity,
       ]);
       await audit(c.env, userId, 'user.signup', 'user', userId, { role, method: 'google' });

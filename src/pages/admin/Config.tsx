@@ -1,6 +1,7 @@
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import {
+  LoadError,
   Alert,
   Button,
   ErrorAlert,
@@ -27,8 +28,9 @@ const LABELS: Record<string, string> = {
 };
 
 export default function Config() {
-  const { data, loading, reload } = useLoad(() => api.get('/admin/config'), []);
-  if (loading || !data) return <Spinner />;
+  const { data, error, loading, reload } = useLoad(() => api.get('/admin/config'), []);
+  if (loading) return <Spinner />;
+  if (!data) return <LoadError error={error} retry={reload} />;
   return (
     <>
       <PageHeader

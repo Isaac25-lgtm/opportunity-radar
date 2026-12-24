@@ -5,7 +5,7 @@ import { sessionMiddleware } from './lib/auth';
 import { z } from 'zod';
 import { HttpError, body } from './lib/http';
 import { csrfMiddleware, rateLimit, securityHeaders } from './lib/security';
-import { getConfig, setConfig } from './lib/store';
+import { setConfig } from './lib/store';
 import { log, newId, nowIso } from './lib/util';
 import { adminRoutes } from './routes/admin';
 import { accountRoutes } from './routes/account';
@@ -37,6 +37,8 @@ import {
 } from './domain/alerts';
 import { sendPopUps } from './domain/popups';
 import { isCurrency, countryCode, countryName, currencyOfCountry } from '../shared/currency';
+import { health } from './lib/health';
+import { sweepFiles } from './lib/files';
 import { loadRates, refreshRates } from './lib/rates';
 import { rereadStored } from './domain/ingestion/reread';
 import { expireStalePayments } from './domain/payments/service';
@@ -48,25 +50,9 @@ app.use('*', sessionMiddleware);
 app.use('*', csrfMiddleware);
 
 app.get('/health', async (c) => {
-  const now = Date.now();
-  const last = await getConfig<{ at: string; failed: string[] } | null>(c.env, 'tick.last', null).catch(
-    () => undefined,
-  );
-  const database = last !== undefined;
-  // The schedule runs every 15 minutes. Three missed runs mean alerts and new listings have stopped.
-  const late = !!last && now - Date.parse(last.at) > 50 * 60_000;
-  const ok = database && !late;
+  const h = await health(c.env);
   c.header('Cache-Control', 'no-store');
-  return c.json(
-    {
-      ok,
-      database,
-      schedule: last ? { last_run: last.at, on_time: !late, failed_steps: last.failed.length } : null,
-      environment: c.env.ENVIRONMENT,
-      time: new Date(now).toISOString(),
-    },
-    ok ? 200 : 503,
-  );
+  return c.json(h, h.ok ? 200 : 503);
 });
 
 /** Public transparency data: what sources exist and how fresh they are. */
@@ -224,6 +210,7 @@ export async function tick(env: Env, now = new Date()) {
     ['digests', () => processDigests(env, now)],
     ['queue_emails', () => queueNoticeEmails(env, now)],
     ['deliveries', () => sendDeliveries(env, now)],
+    ['files', () => sweepFiles(env, now)],
     ['tidy', () => tidyUp(env, now)],
     ['payments', () => expireStalePayments(env, now)],
   ];
@@ -231,7 +218,9 @@ export async function tick(env: Env, now = new Date()) {
   const failed: string[] = [];
   for (const [name, fn] of steps) {
     try {
-      out[name] = await fn();
+      const r = (out[name] = await fn());
+      // Some steps deal with their own trouble and say so instead of stopping.
+      if ((r as { failed?: unknown } | null)?.failed) failed.push(name);
     } catch (e) {
       out[name] = { error: String((e as Error).message ?? e).slice(0, 200) };
       log('error', 'tick.step_failed', {

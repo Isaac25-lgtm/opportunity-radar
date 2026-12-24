@@ -40,6 +40,8 @@
 - **Documents use Workers KV**, because the Cloudflare login has no R2 permission. KV is eventually consistent
   (a download right after upload from another region can briefly 404) and the free tier allows 1,000 writes/day.
   Switching to R2 is a contained change behind `DocumentStore` in `worker/lib/providers.ts`.
+- **A cancelled print still counts as an export**, because browsers do not report it. The same unchanged CV is free to print again for
+  24 hours.
 - **Ranking scores up to 5,000 open listings per request** (about 1,300 today). Beyond that it needs stored scores.
 - **Workers Free plan limits** (10 ms CPU and 50 subrequests per invocation) can be reached by large ingestion
   batches; `ingestion.max_tasks_per_tick` (default 3) keeps each tick small. If runs show CPU-limit errors, lower it to

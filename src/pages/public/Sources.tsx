@@ -1,5 +1,5 @@
 import { CATEGORY_LABELS } from '../../../shared/constants';
-import { Spinner, cx, useLoad } from '../../components/ui';
+import { LoadError, Spinner, cx, useLoad } from '../../components/ui';
 import { api } from '../../lib/api';
 import { relTime } from '../../lib/format';
 
@@ -12,7 +12,7 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 export default function Sources() {
-  const { data, loading } = useLoad(() => api.get<{ sources: any[] }>('/public/sources'), []);
+  const { data, error, loading, reload } = useLoad(() => api.get<{ sources: any[] }>('/public/sources'), []);
   return (
     <section className="py-14">
       <div className="container-page max-w-4xl">
@@ -21,8 +21,10 @@ export default function Sources() {
           We only use official portals, documented public APIs and feeds, and listings our administrators
           verify. We do not scrape sites that forbid it, bypass logins or CAPTCHAs.
         </p>
-        {loading || !data ? (
+        {loading ? (
           <Spinner />
+        ) : !data ? (
+          <LoadError error={error} retry={reload} />
         ) : (
           <div className="mt-8 space-y-4">
             {data.sources.map((s) => (

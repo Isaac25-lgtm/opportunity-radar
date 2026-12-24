@@ -9,6 +9,7 @@ import { audit } from '../../lib/store';
 import { isPublicHttpUrl, safeFetch, atsHost } from '../../lib/url';
 import { clampInt, newId, nowIso } from '../../lib/util';
 import { canonicalKey } from '../../domain/ingestion/normalize';
+import { statusNotice } from '../../domain/ingestion/pipeline';
 import type { NormalizedItem } from '../../domain/ingestion/types';
 import { OPP_LIST_COLUMNS, publicOpportunity } from '../../domain/opportunities';
 
@@ -257,7 +258,7 @@ opportunityAdminRoutes.post('/opportunities/:id/moderate', async (c) => {
       note: z.string().max(500).optional(),
     }),
   );
-  const cur = await c.env.DB.prepare('SELECT id, status FROM opportunities WHERE id = ?')
+  const cur = await c.env.DB.prepare('SELECT id, title, status FROM opportunities WHERE id = ?')
     .bind(c.req.param('id'))
     .first<any>();
   if (!cur) throw notFound('Opportunity not found.');
@@ -293,6 +294,9 @@ opportunityAdminRoutes.post('/opportunities/:id/moderate', async (c) => {
       admin.id,
       ts,
     ),
+    ...(input.action === 'cancel' && cur.status !== 'cancelled'
+      ? [statusNotice(c.env, cur.id, cur.title, 'cancelled', ts)]
+      : []),
   ]);
   await audit(c.env, admin.id, `admin.opportunity_${input.action}`, 'opportunity', cur.id, {
     note: input.note ?? null,
@@ -320,7 +324,16 @@ opportunityAdminRoutes.post('/opportunities/:id/merge', async (c) => {
     ).bind(into, from),
     c.env.DB.prepare('DELETE FROM user_opportunity WHERE opportunity_id = ?').bind(from),
     c.env.DB.prepare('UPDATE applications SET opportunity_id = ? WHERE opportunity_id = ?').bind(into, from),
+    c.env.DB.prepare('UPDATE OR IGNORE matches SET opportunity_id = ? WHERE opportunity_id = ?').bind(
+      into,
+      from,
+    ),
     c.env.DB.prepare('DELETE FROM matches WHERE opportunity_id = ?').bind(from),
+    // Alerts keep working links, and nobody is told about the same listing again.
+    c.env.DB.prepare(
+      `UPDATE OR IGNORE notifications SET opportunity_id = ?1, link = replace(link, ?2, ?1), dedupe_key = replace(dedupe_key, ?2, ?1)
+       WHERE opportunity_id = ?2`,
+    ).bind(into, from),
     c.env.DB.prepare(
       "INSERT INTO opportunity_events (id, opportunity_id, kind, detail, actor_id, created_at) VALUES (?, ?, 'merged', ?, ?, ?)",
     ).bind(newId('oev'), into, JSON.stringify({ merged_from: from }), admin.id, ts),

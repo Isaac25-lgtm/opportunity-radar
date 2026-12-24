@@ -78,7 +78,7 @@ const TERMS: Array<[string, string[]]> = [
   [
     'Plans and payments',
     [
-      'Paid plans last one month from confirmation of payment and do not renew automatically. Plan features are listed on the pricing page and may change with notice. Refunds are considered case by case through the contact form.',
+      'Paid plans last one month from confirmation of payment and do not renew automatically. Paying again for the same plan adds a month to it. A bigger plan starts at once, and the time left on your earlier plan is kept until the bigger one ends. A smaller plan can be bought when the bigger one has ended. Plan features are listed on the pricing page and may change with notice. Refunds are considered case by case through the contact form.',
     ],
   ],
   [

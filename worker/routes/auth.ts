@@ -9,7 +9,7 @@ import { hashPassword, randomToken, sha256Hex, verifyPassword } from '../lib/cry
 import { HttpError, badRequest, body, conflict, unauthorized } from '../lib/http';
 import { emailProvider } from '../lib/providers';
 import { rateLimit } from '../lib/security';
-import { audit, userPlan, VISIBLE_NOTIFICATION } from '../lib/store';
+import { audit, defaultMinScore, userPlan, VISIBLE_NOTIFICATION } from '../lib/store';
 import { log, newId, nowIso } from '../lib/util';
 
 export const authRoutes = new Hono<AppEnv>();
@@ -26,11 +26,16 @@ authRoutes.post('/signup', async (c) => {
   const ts = nowIso();
   const role = isBootstrapAdmin(c.env, input.email) ? 'admin' : 'user';
   const passwordHash = await hashPassword(input.password);
+  const minScore = await defaultMinScore(c.env);
   const create = c.env.DB.batch([
     c.env.DB.prepare(
       'INSERT INTO users (id, email, password_hash, name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).bind(id, input.email, passwordHash, input.name, role, ts, ts),
-    c.env.DB.prepare('INSERT INTO notification_prefs (user_id, updated_at) VALUES (?, ?)').bind(id, ts),
+    c.env.DB.prepare('INSERT INTO notification_prefs (user_id, min_score, updated_at) VALUES (?, ?, ?)').bind(
+      id,
+      minScore,
+      ts,
+    ),
   ]);
   try {
     await create;

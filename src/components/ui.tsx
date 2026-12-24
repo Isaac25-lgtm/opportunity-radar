@@ -970,6 +970,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const useToast = () => useContext(ToastCtx);
 
 /* Data loading hook */
+/** Shown instead of a page that could not be loaded. */
+export function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
+  return (
+    <div className="my-6 space-y-4">
+      <ErrorAlert error={error ?? 'This could not be loaded.'} />
+      <Button variant="secondary" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);

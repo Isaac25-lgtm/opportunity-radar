@@ -66,11 +66,20 @@ export async function getWeights(env: Env): Promise<Record<ProfileType, Weights>
 }
 
 /* ---------- Plans & entitlements ---------- */
-export type PlanInfo = { code: string; name: string; entitlements: Entitlements; period_end: string | null };
+export type PlanInfo = {
+  code: string;
+  name: string;
+  entitlements: Entitlements;
+  /** The end of everything paid for on this plan, extensions included. */
+  period_end: string | null;
+  /** Position among the plans; a higher one includes everything below it. */
+  rank?: number;
+};
 
 export async function userPlan(env: Env, userId: string): Promise<PlanInfo> {
   const row = await env.DB.prepare(
-    `SELECT p.code, p.name, p.entitlements, s.current_period_end
+    `SELECT p.code, p.name, p.entitlements, p.sort,
+       (SELECT MAX(x.current_period_end) FROM subscriptions x WHERE x.user_id = ?1 AND x.plan_id = s.plan_id AND x.status = 'active') AS paid_until
      FROM subscriptions s JOIN plans p ON p.id = s.plan_id
      WHERE s.user_id = ?1 AND s.status = 'active' AND s.current_period_start <= ?2 AND s.current_period_end > ?2
      ORDER BY p.sort DESC, s.current_period_end DESC LIMIT 1`,
@@ -83,7 +92,8 @@ export async function userPlan(env: Env, userId: string): Promise<PlanInfo> {
       code: row.code,
       name: row.name,
       entitlements: parsed.success ? parsed.data : FREE_ENTITLEMENTS,
-      period_end: row.current_period_end,
+      period_end: row.paid_until,
+      rank: row.sort,
     };
   }
   const free = await env.DB.prepare("SELECT name, entitlements FROM plans WHERE code = 'free'").first<any>();
@@ -172,14 +182,39 @@ export async function insertWithin(
   label: string,
   table: 'cvs' | 'applications' | 'documents',
   row: { user_id: string } & Record<string, string | number | null>,
-) {
+  opts: {
+    /** Written in the same transaction. Must do nothing when the row was not added. */
+    also?: D1PreparedStatement[];
+    /** Do not add a second row with the same value in this column. */
+    once?: string;
+  } = {},
+): Promise<boolean> {
   const limit = plan.entitlements[feature];
   const columns = Object.keys(row);
-  const r = await env.DB.prepare(
-    `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${columns.map(() => '?').join(', ')}
-     WHERE ? < 0 OR (SELECT COUNT(*) FROM ${table} WHERE user_id = ? AND deleted_at IS NULL) < ?`,
+  const same = opts.once
+    ? `SELECT 1 FROM ${table} WHERE user_id = ? AND ${opts.once} = ? AND deleted_at IS NULL`
+    : null;
+  const sameBinds = opts.once ? [row.user_id, row[opts.once]] : [];
+  const [r] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${columns.map(() => '?').join(', ')}
+       WHERE (? < 0 OR (SELECT COUNT(*) FROM ${table} WHERE user_id = ? AND deleted_at IS NULL) < ?)
+         ${same ? `AND NOT EXISTS (${same})` : ''}`,
+    ).bind(...Object.values(row), limit, row.user_id, limit, ...sameBinds),
+    ...(opts.also ?? []),
+  ]);
+  if (r.meta.changes) return true;
+  if (
+    same &&
+    (await env.DB.prepare(same)
+      .bind(...sameBinds)
+      .first())
   )
-    .bind(...Object.values(row), limit, row.user_id, limit)
-    .run();
-  if (!r.meta.changes) requireWithin(plan, feature, limit, label);
+    return false;
+  requireWithin(plan, feature, limit, label);
+  return false;
 }
+
+/** Lowest score worth an alert for new members, set by administrators. */
+export const defaultMinScore = async (env: Env) =>
+  Math.max(0, Math.min(100, Number(await getConfig(env, 'alerts.min_score_default', 60)) || 0));

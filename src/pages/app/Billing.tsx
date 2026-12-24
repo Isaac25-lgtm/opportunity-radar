@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatLimit } from '../../../shared/entitlements';
-import { Alert, Button, ErrorAlert, PageHeader, Progress, Spinner, cx, useLoad } from '../../components/ui';
+import {
+  LoadError,
+  Alert,
+  Button,
+  ErrorAlert,
+  PageHeader,
+  Progress,
+  Spinner,
+  cx,
+  useLoad,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import { formatMoney, toMajor } from '../../../shared/money';
@@ -20,8 +30,18 @@ export default function Billing() {
   const plans = useLoad(() => api.get('/billing/plans'), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  if (billing.loading || plans.loading || !billing.data || !plans.data) return <Spinner />;
-  const { plan, payments, usage } = billing.data;
+  if (billing.loading || plans.loading) return <Spinner />;
+  if (!billing.data || !plans.data)
+    return (
+      <LoadError
+        error={billing.error ?? plans.error}
+        retry={() => {
+          billing.reload();
+          plans.reload();
+        }}
+      />
+    );
+  const { plan, later, payments, usage } = billing.data;
   const e = plan.entitlements;
   const meter = (label: string, used: number, limit: number) => (
     <div key={label}>
@@ -84,6 +104,11 @@ export default function Billing() {
           ) : (
             <p className="text-sm text-ink-500">Free forever</p>
           )}
+          {later.map((l: any) => (
+            <p key={l.name} className="mt-1 text-sm text-ink-500">
+              Then {l.name}, already paid, from {fmtDate(l.starts)} to {fmtDate(l.ends)}
+            </p>
+          ))}
           <div className="mt-5 space-y-3">
             {meter('Profiles', usage.profiles, e.max_profiles)}
             {meter('CVs', usage.cvs, e.max_cvs)}
@@ -112,19 +137,24 @@ export default function Billing() {
                       .join(' · ')}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  loading={busy === p.code}
-                  disabled={!plans.data.payments.available}
-                  onClick={() => checkout(p.code)}
-                >
-                  {p.code === plan.code ? 'Extend 1 month' : 'Choose'}
-                </Button>
+                {(plan.rank ?? 0) > p.sort ? (
+                  <span className="text-right text-[13px] text-ink-500">Included in your plan</span>
+                ) : (
+                  <Button
+                    size="sm"
+                    loading={busy === p.code}
+                    disabled={!plans.data.payments.available}
+                    onClick={() => checkout(p.code)}
+                  >
+                    {p.code === plan.code ? 'Extend 1 month' : plan.rank ? 'Upgrade' : 'Choose'}
+                  </Button>
+                )}
               </div>
             ))}
           <p className="text-xs text-ink-500">
             Your plan activates only after the payment provider confirms payment to our server. Plans do not
-            renew automatically. You pay in US dollars
+            renew automatically. If you move to a bigger plan, it starts at once and the days left on your
+            current plan are kept for afterwards. You pay in US dollars
             {currency !== 'USD' && `; amounts in ${currency} are approximate`}.
           </p>
         </section>

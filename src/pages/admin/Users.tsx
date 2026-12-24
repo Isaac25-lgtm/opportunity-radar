@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Button, ErrorAlert, PageHeader, Spinner, useConfirm, useLoad, useToast } from '../../components/ui';
+import {
+  LoadError,
+  Button,
+  ErrorAlert,
+  PageHeader,
+  Spinner,
+  useConfirm,
+  useLoad,
+  useToast,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
 import { useAuth } from '../../lib/auth';
@@ -12,7 +21,7 @@ export default function Users() {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [err, setErr] = useState<unknown>(null);
-  const { data, loading, reload } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => api.get(`/admin/users?q=${encodeURIComponent(term)}`),
     [term],
   );
@@ -55,6 +64,8 @@ export default function Users() {
       <ErrorAlert error={err} className="mb-4" />
       {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : (
         <Table
           head={['User', 'Role', 'Status', 'Profiles', 'Plan', 'Joined', '']}

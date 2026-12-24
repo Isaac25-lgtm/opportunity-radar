@@ -2,6 +2,7 @@ import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  LoadError,
   Alert,
   Button,
   ChipSelect,
@@ -47,12 +48,18 @@ export default function Settings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [del, setDel] = useState(false);
   const [delPw, setDelPw] = useState('');
-  useEffect(() => {
-    api.get('/notifications/prefs').then((r) => {
-      setPrefs({ ...r.prefs, email_available: r.email_available });
-      setAllowed(r.allowed_frequencies);
-    });
-  }, []);
+  const [prefsErr, setPrefsErr] = useState<unknown>(null);
+  const loadPrefs = () => {
+    setPrefsErr(null);
+    api
+      .get('/notifications/prefs')
+      .then((r) => {
+        setPrefs({ ...r.prefs, email_available: r.email_available });
+        setAllowed(r.allowed_frequencies);
+      })
+      .catch(setPrefsErr);
+  };
+  useEffect(loadPrefs, []);
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(key);
     setErr(null);
@@ -129,7 +136,9 @@ export default function Settings() {
 
       <section className="card p-6">
         <h2 className="text-lg font-semibold">Alerts</h2>
-        {!prefs ? (
+        {prefsErr ? (
+          <LoadError error={prefsErr} retry={loadPrefs} />
+        ) : !prefs ? (
           <Spinner />
         ) : (
           <div className="mt-2 space-y-4">

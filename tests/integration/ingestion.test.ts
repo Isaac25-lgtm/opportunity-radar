@@ -305,9 +305,16 @@ describe('ingestion pipeline', () => {
       },
     ];
     await run(128);
-    expect(
-      await count("SELECT COUNT(*) n FROM opportunities WHERE source_id = 'src_lever' AND status = 'open'"),
-    ).toBe(2);
+    const open = () =>
+      count("SELECT COUNT(*) n FROM opportunities WHERE source_id = 'src_lever' AND status = 'open'");
+    expect(await open()).toBe(2);
+    // The employer closes every vacancy: the list is empty, and that counts as an answer.
+    postings = [];
+    await run(135);
+    await run(142);
+    expect(await open()).toBe(2);
+    await run(149);
+    expect(await open()).toBe(0);
   });
 
   it('an unchanged listing counts as checked only when the source was read far enough', async () => {

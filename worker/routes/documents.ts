@@ -1,17 +1,31 @@
 import { Hono } from 'hono';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
 import { MAX_UPLOAD_BYTES } from '../../shared/constants';
 import { documentKindSchema } from '../../shared/schemas';
 import { requireUser } from '../lib/auth';
 import { sha256Hex, randomToken } from '../lib/crypto';
 import { safeFilename, sniffFile } from '../lib/filetype';
-import { HttpError, badRequest, notFound } from '../lib/http';
+import { HttpError, badRequest, conflict, notFound } from '../lib/http';
+import { markFiles, removeFiles } from '../lib/files';
 import { documentStore } from '../lib/providers';
 import { rateLimit } from '../lib/security';
 import { insertWithin, userPlan } from '../lib/store';
 import { newId, nowIso } from '../lib/util';
 
 export const documentRoutes = new Hono<AppEnv>();
+
+/** The record, its place on tracked applications and the file, in an order that never leaves a file unaccounted for. */
+async function removeDocument(env: Env, userId: string, id: string, key: string) {
+  await env.DB.batch([
+    markFiles(env, 'SELECT storage_key FROM documents WHERE id = ? AND user_id = ?', id, userId),
+    env.DB.prepare(
+      `UPDATE applications SET document_ids = (SELECT json_group_array(value) FROM json_each(applications.document_ids) WHERE value != ?1)
+       WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM json_each(applications.document_ids) WHERE value = ?1)`,
+    ).bind(id, userId),
+    env.DB.prepare('DELETE FROM documents WHERE id = ? AND user_id = ?').bind(id, userId),
+  ]);
+  await removeFiles(env, [key]);
+}
 
 documentRoutes.get('/', async (c) => {
   const u = requireUser(c);
@@ -80,14 +94,17 @@ documentRoutes.post('/', async (c) => {
     storage_key: key,
     created_at: nowIso(),
   });
-  const store = documentStore(c.env);
   try {
-    await store.put(key, bytes.buffer as ArrayBuffer, { mime: type.mime });
+    await documentStore(c.env).put(key, bytes.buffer as ArrayBuffer, { mime: type.mime });
   } catch (e) {
-    // The write may have gone through all the same. The record goes last, so what cannot be removed stays listed.
-    await store.delete(key);
-    await c.env.DB.prepare('DELETE FROM documents WHERE id = ?').bind(id).run();
+    // The write may have gone through all the same.
+    await removeDocument(c.env, u.id, id, key);
     throw e;
+  }
+  // Deleted (or the whole account was) while the file was on its way: the file must go too.
+  if (!(await c.env.DB.prepare('SELECT 1 FROM documents WHERE id = ?').bind(id).first())) {
+    await removeFiles(c.env, [key]);
+    throw conflict('This document was deleted while it was being uploaded.');
   }
   return c.json(
     { document: { id, kind: kind.data, filename: name, mime: type.mime, size: bytes.byteLength } },
@@ -124,9 +141,6 @@ documentRoutes.delete('/:id', async (c) => {
     .bind(c.req.param('id'), u.id)
     .first<any>();
   if (!d) throw notFound('Document not found.');
-  await documentStore(c.env).delete(d.storage_key);
-  await c.env.DB.prepare('DELETE FROM documents WHERE id = ? AND user_id = ?')
-    .bind(c.req.param('id'), u.id)
-    .run();
+  await removeDocument(c.env, u.id, c.req.param('id'), d.storage_key);
   return c.json({ ok: true });
 });

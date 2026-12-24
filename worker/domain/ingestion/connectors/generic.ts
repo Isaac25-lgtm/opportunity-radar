@@ -179,7 +179,13 @@ export const jsonConnector: Connector = {
         requirements_source: 'heuristic',
       });
     }
-    return { items, complete: Boolean(config.complete), skipped };
+    return {
+      items,
+      complete: Boolean(config.complete),
+      skipped,
+      // Beyond the first 500, listings we hold stay current; new ones follow as places free up.
+      still_listed: list.slice(500).map((r) => String(pick(r, map.id))),
+    };
   },
 };
 

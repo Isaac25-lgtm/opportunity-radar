@@ -156,6 +156,8 @@ export async function contentHash(i: NormalizedItem): Promise<string> {
       i.remote,
       i.requirements,
       i.meta?.opp_status ?? null,
+      // The published amount decides whether a contract suits a company. Added only when there is one.
+      ...[i.meta?.value, i.meta?.salary].filter(Boolean),
     ]),
   );
 }

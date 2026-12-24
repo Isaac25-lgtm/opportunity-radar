@@ -26,6 +26,7 @@ import {
   type OppSummary,
 } from '../../components/opportunity';
 import {
+  LoadError,
   Alert,
   Button,
   ErrorAlert,
@@ -571,11 +572,13 @@ function TrackModal({
 
 function TailorModal({ oppId, onClose }: { oppId: string; onClose: () => void }) {
   const nav = useNavigate();
-  const { data, loading } = useLoad(() => api.get<{ cvs: any[] }>('/cvs'), []);
+  const { data, error, loading, reload } = useLoad(() => api.get<{ cvs: any[] }>('/cvs'), []);
   return (
     <Modal open onClose={onClose} title="Tailor a CV for this opportunity">
       {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : data?.cvs.length ? (
         <>
           <p className="text-[14.5px] text-ink-500">Choose the CV to compare with this opportunity.</p>

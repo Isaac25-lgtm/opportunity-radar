@@ -199,9 +199,10 @@ function EditModal({
       document_ids: f.document_ids ?? [],
     };
     try {
-      if (f.id) await api.put(`/applications/${f.id}`, payload);
-      else await api.post('/applications', payload);
-      toast('Saved');
+      const r: { removed?: boolean } = f.id
+        ? await api.put(`/applications/${f.id}`, payload)
+        : await api.post('/applications', payload);
+      toast(r.removed ? 'Saved. A CV or file that no longer exists was taken off.' : 'Saved');
       onSaved();
     } catch (e) {
       setErr(e);
@@ -229,8 +230,12 @@ function EditModal({
                   }))
                 )
                   return;
-                await api.del(`/applications/${f.id}`);
-                onSaved();
+                try {
+                  await api.del(`/applications/${f.id}`);
+                  onSaved();
+                } catch (e) {
+                  setErr(e);
+                }
               }}
             >
               Remove

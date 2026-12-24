@@ -38,13 +38,19 @@ export function mapOcds(r: any, config: Record<string, any>, source: SourceRow):
   const t = r?.tender;
   if (!r?.ocid || !t) return null;
   const state = String(t.status ?? '').toLowerCase();
-  if (['complete', 'withdrawn', 'unsuccessful', 'planned', 'planning'].includes(state)) return null;
+  if (['planned', 'planning'].includes(state)) return null;
+  // An ended tender is passed on as such, so that a listing we already show is taken down.
+  const ended = ['cancelled', 'withdrawn'].includes(state)
+    ? 'cancelled'
+    : ['complete', 'unsuccessful'].includes(state)
+      ? 'closed'
+      : null;
   const country = String(config.country ?? '') || null;
   const reference = clean(t.title, 120);
   const text = htmlToText(String(t.description ?? ''));
   const byDescription = config.title_from === 'description' && text.length > 5;
   const title = readable(clean(byDescription ? text : t.title, 300));
-  if (!title) return null;
+  if (!title && !ended) return null;
   const buyer = clean(r.buyer?.name ?? t.procuringEntity?.name, 200) || source.owner;
   const method = `${t.procurementMethodDetails ?? ''} ${title}`;
   const category: OpportunityCategory = /quotation|\brfq\b/i.test(method)
@@ -84,7 +90,8 @@ export function mapOcds(r: any, config: Record<string, any>, source: SourceRow):
   return {
     external_id: String(r.ocid),
     category,
-    title,
+    // A withdrawal may carry no text at all.
+    title: title || `Tender ${r.ocid}`,
     organization: buyer,
     description,
     country,
@@ -99,7 +106,7 @@ export function mapOcds(r: any, config: Record<string, any>, source: SourceRow):
     deadline_at: deadline,
     deadline_tz: local?.tz ?? (country ? (COUNTRY_TZ[canonicalCountry(country)] ?? null) : null),
     deadline_note: deadline ? (local?.note ?? 'Local time of the buyer, as published.') : null,
-    status_hint: state === 'cancelled' ? 'cancelled' : 'open',
+    status_hint: ended ?? 'open',
     verification: 'verified_official',
     meta: {
       buyer,
@@ -205,13 +212,20 @@ export const ocdsConnector: Connector = {
     // Newest first: the last date tells how far back we read.
     const [newest, oldest] = [releases[0], releases.at(-1)].map((r) => Date.parse(String(r?.date ?? '')));
     if (!readBackTo && newest > oldest) readBackTo = new Date(oldest).toISOString();
-    const items = new Map<string, NormalizedItem>();
-    let skipped = lost.n;
+    // Only the latest release of each procurement counts, whatever it says and whatever order they come in.
+    const latest = new Map<string, any>();
+    const at = (r: any) => Date.parse(String(r?.date ?? '')) || 0;
     for (const r of releases) {
+      const id = String(r?.ocid ?? '');
+      const held = latest.get(id);
+      if (!held || at(r) > at(held)) latest.set(id, r);
+    }
+    const items = new Map<string, NormalizedItem>();
+    let skipped = lost.n + releases.length - latest.size;
+    for (const r of latest.values()) {
       const item = mapOcds(r, config, source);
-      // Releases come newest first; keep the latest version of each procurement.
-      if (!item) skipped++;
-      else if (!items.has(item.external_id)) items.set(item.external_id, item);
+      if (item) items.set(item.external_id, item);
+      else skipped++;
     }
     return { items: [...items.values()], complete: false, skipped, read_back_to: readBackTo };
   },

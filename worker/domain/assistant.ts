@@ -182,7 +182,7 @@ Plans are priced and charged in US dollars. The site also shows about how much t
 ${planLines(plans)}
 ${
   ctx.paymentsLive
-    ? 'Online payment is available on the Billing page. A plan activates only after the payment provider confirms payment. Each payment covers one month and does not renew automatically.'
+    ? 'Online payment is available on the Billing page. A plan activates only after the payment provider confirms payment. Each payment covers one month and does not renew automatically. Moving to a bigger plan starts it at once and keeps the days left on the current plan for afterwards; a smaller plan can be bought when the bigger one has ended.'
     : 'Online payments are not switched on yet, so paid plans cannot be bought online at the moment. People can start on Free and use [Contact](/contact) if they need a paid plan now.'
 }
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Entitlements } from '../../shared/entitlements';
-import { api } from './api';
+import { ApiError, api } from './api';
 import { turnOffPush } from './push';
 
 export type Me = {
@@ -44,7 +44,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     // While still signed in: this device must not show this person's alerts afterwards.
     await turnOffPush().catch(() => undefined);
-    await api.post('/auth/signout').catch(() => undefined);
+    // Never look signed out while the session is still open on the server: on a shared computer the next person
+    // could go on using it. Whoever calls this says that it failed.
+    await api.post('/auth/signout').catch((e) => {
+      if (!(e instanceof ApiError && e.status === 401)) throw e;
+    });
     setMe({ user: null });
   }, []);
   useEffect(() => {

@@ -3,6 +3,7 @@ import { PROFILE_TYPES } from '../../../shared/constants';
 import { ENTITLEMENT_LABELS, SEGMENT_LABELS, type Entitlements } from '../../../shared/entitlements';
 import { toMajor, toMinor } from '../../../shared/money';
 import {
+  LoadError,
   Button,
   ChipSelect,
   ErrorAlert,
@@ -16,8 +17,9 @@ import {
 import { api } from '../../lib/api';
 
 export default function Plans() {
-  const { data, loading, reload } = useLoad(() => api.get('/admin/plans'), []);
-  if (loading || !data) return <Spinner />;
+  const { data, error, loading, reload } = useLoad(() => api.get('/admin/plans'), []);
+  if (loading) return <Spinner />;
+  if (!data) return <LoadError error={error} retry={reload} />;
   return (
     <>
       <PageHeader

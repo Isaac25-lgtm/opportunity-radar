@@ -1,12 +1,21 @@
 import { useState } from 'react';
-import { Button, ErrorAlert, Modal, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
+import {
+  LoadError,
+  Button,
+  ErrorAlert,
+  Modal,
+  PageHeader,
+  Spinner,
+  useLoad,
+  useToast,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { StatusPill, Table, Td } from './AdminLayout';
 
 export default function Runs() {
   const toast = useToast();
-  const { data, loading, reload } = useLoad(() => api.get('/admin/runs'), []);
+  const { data, error, loading, reload } = useLoad(() => api.get('/admin/runs'), []);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -66,8 +75,10 @@ export default function Runs() {
         }
       />
       <ErrorAlert error={err} className="mb-4" />
-      {loading || !data ? (
+      {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : (
         <Table
           head={['Started', 'Trigger', 'Status', 'Sources', 'Items', 'Finished', '']}
@@ -103,11 +114,13 @@ export default function Runs() {
 }
 
 function RunModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { data, loading, reload } = useLoad(() => api.get(`/admin/runs/${id}`), [id]);
+  const { data, error, loading, reload } = useLoad(() => api.get(`/admin/runs/${id}`), [id]);
   return (
     <Modal open wide onClose={onClose} title="Run details">
-      {loading || !data ? (
+      {loading ? (
         <Spinner />
+      ) : !data ? (
+        <LoadError error={error} retry={reload} />
       ) : (
         <ul className="divide-y divide-ink-100">
           {data.tasks.map((t: any) => (

@@ -77,6 +77,15 @@ export async function applyProviderStatus(
       env.DB.prepare(
         "UPDATE payments SET status = 'refunded', status_detail = ?, updated_at = ? WHERE id = ? AND status != 'refunded'",
       ).bind(st.description.slice(0, 200), ts, payment.id),
+      // Paid periods waiting behind the refunded one move forward, so the refund leaves no gap.
+      env.DB.prepare(
+        `WITH r AS (SELECT *, julianday(current_period_end) - julianday(MAX(current_period_start, ?2)) AS days
+                    FROM subscriptions WHERE payment_id = ?1 AND status = 'active' AND current_period_end > ?2)
+         UPDATE subscriptions SET
+           current_period_start = strftime('${ISO}', julianday(current_period_start) - (SELECT days FROM r)),
+           current_period_end = strftime('${ISO}', julianday(current_period_end) - (SELECT days FROM r)), updated_at = ?2
+         WHERE user_id = (SELECT user_id FROM r) AND status = 'active' AND current_period_start >= (SELECT current_period_end FROM r)`,
+      ).bind(payment.id, ts),
       env.DB.prepare(
         "UPDATE subscriptions SET status = 'revoked', updated_at = ? WHERE payment_id = ? AND status = 'active'",
       ).bind(ts, payment.id),
@@ -107,17 +116,20 @@ async function currentStatus(env: Env, payment: PaymentRow) {
   return row?.status ?? payment.status;
 }
 
+const ISO = '%Y-%m-%dT%H:%M:%fZ';
+
 async function activateSubscription(env: Env, payment: PaymentRow, st: ProviderStatus, ts: string) {
   const subId = newId('sub');
-  // Compute the renewal start inside the transaction so simultaneous purchases stack.
+  // Paid periods never overlap: a period starts after everything of the same or a bigger plan has ended.
+  // The start is worked out inside the transaction, so simultaneous purchases stack.
   // Clamp the day to the last day of the target month, preserving the UTC time.
   const [inserted] = await env.DB.batch([
     env.DB.prepare(
       `WITH period AS (
          SELECT p.id, p.user_id, p.plan_id, COALESCE((
-           SELECT MAX(s.current_period_end) FROM subscriptions s
-           WHERE s.user_id = p.user_id AND s.plan_id = p.plan_id AND s.status = 'active'
-             AND s.current_period_end > ?2
+           SELECT MAX(s.current_period_end) FROM subscriptions s JOIN plans held ON held.id = s.plan_id
+           WHERE s.user_id = p.user_id AND s.status = 'active' AND s.current_period_end > ?2
+             AND held.sort >= (SELECT sort FROM plans WHERE id = p.plan_id)
          ), ?2) AS start_at
          FROM payments p WHERE p.id = ?3 AND p.status NOT IN ('completed', 'refunded')
        )
@@ -126,6 +138,17 @@ async function activateSubscription(env: Env, payment: PaymentRow, st: ProviderS
          MIN(date(start_at, '+1 month'), date(start_at, 'start of month', '+2 months', '-1 day')) || substr(start_at, 11), ?2, ?2
        FROM period`,
     ).bind(subId, ts, payment.id),
+    // An upgrade starts now. What is left of a smaller plan is kept for afterwards, not lost.
+    env.DB.prepare(
+      `WITH n AS (SELECT s.*, pl.sort, julianday(s.current_period_end) - julianday(s.current_period_start) AS days
+                  FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id WHERE s.id = ?1)
+       UPDATE subscriptions SET
+         current_period_start = strftime('${ISO}', julianday(MAX(current_period_start, (SELECT current_period_start FROM n))) + (SELECT days FROM n)),
+         current_period_end = strftime('${ISO}', julianday(current_period_end) + (SELECT days FROM n)), updated_at = ?2
+       WHERE user_id = (SELECT user_id FROM n) AND status = 'active' AND id != ?1
+         AND current_period_end > (SELECT current_period_start FROM n)
+         AND (SELECT sort FROM plans WHERE id = plan_id) < (SELECT sort FROM n)`,
+    ).bind(subId, ts),
     env.DB.prepare(
       `UPDATE payments SET status = 'completed', status_detail = ?, confirmation_code = ?, payment_method = ?, completed_at = ?, updated_at = ?
        WHERE id = ? AND EXISTS (SELECT 1 FROM subscriptions WHERE id = ?)`,
