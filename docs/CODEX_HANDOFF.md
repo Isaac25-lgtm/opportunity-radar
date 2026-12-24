@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `493e6f2d-d364-4752-bcf9-a9b9bf98cf0b` at 100%                                                            |
+| Live Worker version | `a1d7e676-647d-472a-bbfa-5569ae2587e6` at 100%                                                            |
 | Rollback version    | `01d8738f-c957-4153-8924-9ef351d7a408`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
 | Migrations          | `0001` to `0009` applied to production, all additive                                                      |
-| Tests               | 489 passing (Vitest). They need no local server: `npx vitest run`                                         |
+| Tests               | 490 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
 
 ## 2. What the owner asked for in December
@@ -75,7 +75,7 @@ dropped read is retried once (saves never are); page titles; plainer wording.
 
 | Check                                                   | Result                                                                                           |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier      | 489 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier      | 490 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version        | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                 | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages | No sideways scrolling, no script errors                                                          |

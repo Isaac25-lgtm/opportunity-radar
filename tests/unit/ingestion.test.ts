@@ -67,6 +67,26 @@ describe('World Bank connector coverage', () => {
     expect([urls.length, r.items.length, r.complete]).toEqual([3, 250, true]);
     expect((await read(2000)).r.complete).toBe(false);
   });
+  it('finds the country when the country field is empty', () => {
+    const [notice] = fx('worldbank-uganda.json').procnotices as any[];
+    const at = (x: object) =>
+      mapWorldBankNotice({
+        ...notice,
+        project_ctry_name: '',
+        project_name: '',
+        contact_ctry_name: '',
+        ...x,
+      })!;
+    expect(at({ bid_description: 'Country coordinator - Zambia', contact_ctry_name: 'Kenya' }).country).toBe(
+      'Zambia',
+    );
+    expect(
+      at({ bid_description: 'Irrigation adviser', project_name: 'Rwanda Agriculture Grant' }).country,
+    ).toBe('Rwanda');
+    const georgia = at({ bid_description: 'Highway works', contact_ctry_name: 'Georgia' });
+    expect([georgia.country, georgia.deadline_tz]).toEqual(['Georgia', 'Asia/Tbilisi']);
+    expect(at({ bid_description: 'Works in Kenya and Uganda' }).country).toBeNull();
+  });
   it('country mode makes one request per listed country', async () => {
     const urls = await run({ countries: ['Kenya', 'Ghana'] });
     expect(urls.map((u) => new URL(u).searchParams.get('project_ctry_name_exact'))).toEqual([

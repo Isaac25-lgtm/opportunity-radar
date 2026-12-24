@@ -28,6 +28,8 @@ function holds(list: string[], required: string): boolean {
 
 /** Below what we alert about (60 by default), above work the firm does not do. */
 const OUT_OF_AREA_CAP = 50;
+/** A tender that does not say where the work is cannot be among the best fits for a firm with set places. */
+const UNKNOWN_PLACE_CAP = 70;
 
 export function matchBusiness(
   p: BusinessProfile,
@@ -209,7 +211,13 @@ export function matchBusiness(
       ev.capScore(OUT_OF_AREA_CAP);
       ev.reason('Geography', `${o.country} is outside the places in your profile.`);
     }
-  } else ev.component('geography', w.geography, null);
+  } else {
+    ev.component('geography', w.geography, null);
+    if (geos.length && !geos.some((g) => /worldwide/i.test(g))) {
+      ev.capScore(UNKNOWN_PLACE_CAP);
+      ev.miss('The notice does not say where the work is. Check that first.');
+    }
+  }
 
   if (p.industries.length) {
     const hits = p.industries.filter((i) => containsTerm(text, i));

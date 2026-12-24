@@ -20,6 +20,25 @@ const WB_GROUP: Record<string, 'goods' | 'works' | 'consultancy' | 'services'> =
   NC: 'services',
 };
 
+/** About one notice in ten leaves the country field empty but names it in the title, project or contact. */
+function noticeCountry(n: any): string | null {
+  const only = (text: unknown) => {
+    const places = new Set(
+      findPlaces(clean(text, 300))
+        .filter((h) => isKnownCountry(h.place))
+        .map((h) => displayName(h.place)),
+    );
+    return places.size === 1 ? [...places][0] : null;
+  };
+  return (
+    clean(n.project_ctry_name, 80) ||
+    only(n.bid_description) ||
+    only(n.project_name) ||
+    clean(n.contact_ctry_name, 80) ||
+    null
+  );
+}
+
 export function mapWorldBankNotice(n: any): NormalizedItem | null {
   const type = String(n.notice_type ?? '');
   if (!WB_TYPES.includes(type)) return null;
@@ -32,7 +51,7 @@ export function mapWorldBankNotice(n: any): NormalizedItem | null {
   else if (type === 'Request for Expression of Interest') category = 'eoi';
   else if (method === 'RFQ') category = 'rfq';
   else if (type === 'Request for Proposals' || method === 'RFP') category = 'rfp';
-  const country = clean(n.project_ctry_name, 80) || null;
+  const country = noticeCountry(n);
   const description = htmlToText(n.notice_text ?? '');
   const extracted = extractRequirements(description, { category });
   const group = WB_GROUP[String(n.procurement_group ?? '')];
