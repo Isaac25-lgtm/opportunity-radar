@@ -10,6 +10,7 @@ import {
   requirementsSchema,
 } from '../../shared/schemas';
 import { extractRequirements } from '../../worker/domain/ingestion/extract';
+import { findDeadline, readBasic } from '../../worker/domain/notice';
 import { mapGreenhouse, mapLever, mapRemotive } from '../../worker/domain/ingestion/connectors/jobs';
 import {
   isRecommendable,
@@ -259,4 +260,55 @@ describe('experience', () => {
     expect(yearsFromExperience([a, { start: '2023-01', end: '2025-01' }])).toBe(4);
     expect(yearsFromExperience([a, { start: '2025-01', end: '2026-01' }])).toBe(4);
   });
+});
+
+describe('ranking follows the kind of work asked for (found in the live check of 24 December 2026)', () => {
+  const role = (title: string, x = {}) =>
+    run('career', career({ skills: ['Python', 'SQL', 'Excel'], years_experience: 3 }), {
+      ...opp({
+        category: 'job',
+        title,
+        description: 'Use Python and SQL every day.',
+        remote: 'remote',
+        ...x,
+      }),
+    });
+  it('the right title beats titles that only share words with it', () => {
+    const right = role('Senior Data Analyst').score!;
+    expect(right).toBeGreaterThan(role('Graduate Recruitment Analyst').score! + 10);
+    expect(right).toBeGreaterThan(role('Data Center Infrastructure and Facilities Analyst').score! + 10);
+    expect(role('Data and Reporting Analyst').score).toBe(right);
+  });
+  it('someone who only wants remote work is not recommended an office job', () => {
+    const office = role('Data Analyst', { remote: 'onsite', country: 'Canada', location: 'Toronto, Canada' });
+    expect(office.score).toBeLessThanOrEqual(35);
+    expect(office.reasons.map((r) => r.detail).join(' ')).toContain(
+      'On-site role; you asked for remote work.',
+    );
+  });
+  it('does not call a role on-site when the notice does not say', () => {
+    const unsaid = role('Data Analyst', {
+      remote: 'unknown',
+      country: 'Uganda',
+      location: 'Kampala, Uganda',
+    });
+    expect(unsaid.reasons.map((r) => r.label)).not.toContain('Work mode');
+    expect(unsaid.score).toBeGreaterThan(60);
+  });
+});
+
+describe('Check a notice: small readings that looked careless', () => {
+  it.each([
+    [
+      'Applications close on 15 January 2027 at 5pm EAT. Applications received later are ignored.',
+      'close on 15 January 2027 at 5pm EAT.',
+    ],
+    ['Closing date. January 15, 2027 5pm GMT', 'Closing date. January 15, 2027 5pm GMT'],
+    ['The deadline is 15 January 2027.', 'deadline is 15 January 2027'],
+  ])('quotes whole words: %s', (text, want) => expect(findDeadline(text, 'Kenya')!.text).toBe(want));
+  it.each([
+    ['A hybrid role with some remote days.', 'hybrid'],
+    ['This is not a remote position.', 'unknown'],
+    ['Fully remote within Africa.', 'remote'],
+  ])('%s → %s', (text, want) => expect(readBasic(`Data Analyst\n${text}`, {}).remote).toBe(want));
 });

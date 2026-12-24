@@ -13,7 +13,8 @@ import {
   finalize,
   sameRegion,
   norm,
-  phraseSimilarity,
+  OFF_TOPIC_CAP,
+  titleSimilarity,
   yearsFromExperience,
   type MatchOpportunity,
   type MatchResult,
@@ -175,7 +176,7 @@ export function matchCareer(
   // Role/title
   const titles = [...p.target_titles, p.headline, ...p.experience.map((e) => e.title)].filter(Boolean);
   if (titles.length) {
-    const sim = phraseSimilarity(titles, o.title);
+    const sim = titleSimilarity(titles, o.title);
     ev.component('role', w.role, sim.value);
     if (sim.value >= 0.5) {
       ev.fact(`Role: ${sim.best}`);
@@ -206,10 +207,22 @@ export function matchCareer(
     let v = 0.25;
     if (wanted || (home && home === oppCountry)) v = 1;
     else if (home && sameRegion(oppCountry, home)) v = 0.6;
-    ev.component('location', w.location, v);
     if (v === 1) ev.reason('Location', `Based in ${o.country}, which matches your location preferences.`);
-    if (p.work_modes.length === 1 && p.work_modes[0] === 'remote')
-      ev.reason('Work mode', 'On-site role; you prefer remote work.');
+    // The right country does not make up for the wrong way of working.
+    const mode = o.remote === 'onsite' || o.remote === 'hybrid' ? o.remote : null;
+    if (mode && p.work_modes.length && !p.work_modes.includes(mode)) {
+      const remoteOnly = p.work_modes.every((m) => m === 'remote');
+      v *= remoteOnly ? 0 : 0.6;
+      ev.reason(
+        'Work mode',
+        `${mode === 'onsite' ? 'On-site' : 'Hybrid'} role; you asked for ${p.work_modes
+          .map((m) => (m === 'onsite' ? 'on-site' : m))
+          .join(' or ')} work.`,
+      );
+      // Someone who only wants remote work should not see an office job among the best fits.
+      if (remoteOnly) ev.capScore(OFF_TOPIC_CAP);
+    }
+    ev.component('location', w.location, v);
     // Working in another country usually needs permission, which the notice rarely spells out.
     const mayWork = [p.country, nationality, ...p.work_authorisation].filter(Boolean);
     if (!workPlaces.length && mayWork.length && !mayWork.some((c) => placeCovers(c, oppCountry)))

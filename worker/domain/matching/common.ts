@@ -213,6 +213,38 @@ export function phraseSimilarity(candidates: string[], target: string): { value:
   return best;
 }
 
+/** Words that say the kind of post, not the work: an Analyst of data and of recruitment share little. */
+const ROLE_NOUNS = new Set(
+  (
+    'administrator advisor adviser analyst assistant associate consultant coordinator developer director ' +
+    'engineer executive expert head intern lead leader manager officer representative scientist ' +
+    'specialist supervisor technician trainee worker'
+  ).split(' '),
+);
+
+/**
+ * How close a job title is to the roles a person wants. Like phraseSimilarity, except that sharing only
+ * the kind of post counts half ("Recruitment Analyst" for "Data Analyst"), and so do the right words in
+ * the wrong places ("Data Center Infrastructure Engineer" for "Data Engineer").
+ */
+export function titleSimilarity(candidates: string[], title: string): { value: number; best: string } {
+  const target = specificWords(title);
+  let best = { value: 0, best: '' };
+  if (!target.length) return best;
+  for (const c of candidates) {
+    const want = [...new Set(specificWords(c))];
+    const hits = want.filter((w) => target.includes(w));
+    if (!hits.length) continue;
+    let v = hits.length / Math.min(want.length, new Set(target).size);
+    const onlyKind = hits.every((w) => ROLE_NOUNS.has(w)) && !want.every((w) => ROLE_NOUNS.has(w));
+    const at = hits.map((w) => target.indexOf(w));
+    const scattered = Math.max(...at) - Math.min(...at) > hits.length; // one word in between is fine
+    if (onlyKind || scattered) v *= 0.5;
+    if (v > best.value) best = { value: Math.min(1, v), best: c };
+  }
+  return best;
+}
+
 // Country names, demonyms and groups live in shared/countries so the client and Worker agree.
 export {
   canonicalCountry,

@@ -81,6 +81,14 @@ const DATE_FORMS: Array<[RegExp, (m: RegExpMatchArray) => [number, number, numbe
 ]; // prettier-ignore
 const month = (s: string) => MONTHS.findIndex((x) => x.startsWith(s.toLowerCase().slice(0, 3))) + 1;
 
+/** The first `end` characters, plus up to `extra` more that belong to the same sentence, in whole words. */
+function quote(s: string, end: number, extra: number): string {
+  let more = s.slice(end, end + extra);
+  if (/\w$/.test(more) && /^\w/.test(s.slice(end + extra))) more = more.replace(/\S*$/, '');
+  more = more.replace(/([.;])\s+[A-Z].*$/s, '$1');
+  return (s.slice(0, end) + more).replace(/\s+/g, ' ').trim();
+}
+
 /** The closing date stated next to words such as "deadline" or "no later than", with its own time zone. */
 export function findDeadline(text: string, country: string | null): Notice['deadline'] {
   const cue =
@@ -124,10 +132,7 @@ export function findDeadline(text: string, country: string | null): Notice['dead
     ].filter(Boolean);
     return {
       iso: new Date(zonedToUtc(y, mo, d, hh, mm, zone ?? 'UTC')).toISOString(),
-      text: near
-        .slice(0, best.at + best.len + (t ? 20 : 0))
-        .replace(/\s+/g, ' ')
-        .trim(),
+      text: quote(near, best.at + best.len, t ? 20 : 0),
       note: notes.length ? notes.join(' ') : null,
     };
   }
@@ -174,10 +179,10 @@ export function readBasic(text: string, given: { title?: string; category?: Oppo
     organization: '',
     category,
     country,
-    remote: /\b(?:fully |100% )?remote\b/i.test(text)
-      ? 'remote'
-      : /\bhybrid\b/i.test(text)
-        ? 'hybrid'
+    remote: /\bhybrid\b/i.test(text)
+      ? 'hybrid'
+      : /\bremote\b/i.test(text) && !/\b(?:no|not|never|cannot be)\b[^.;,\n]{0,30}\bremote/i.test(text)
+        ? 'remote'
         : 'unknown',
     deadline: findDeadline(text, country),
     funding: basicFunding(text),
