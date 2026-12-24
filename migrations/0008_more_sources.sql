@@ -15,18 +15,18 @@ SELECT 'src_gh_' || b.board, 'employer-' || b.board, b.name || ' careers', b.nam
  json_object('board', b.board, 'employer_name', b.name), '["job","internship","graduate_programme","consultancy"]', b.geo,
  'Public Greenhouse job board API', 'https://developers.greenhouse.io/job-board.html', 'automated', 1, 360, 4,
  'Employer''s own careers site; marked verified_ats.', NULL, '2026-12-24T00:00:00.000Z', '2026-12-24T00:00:00.000Z'
-FROM (
-  SELECT 'oneacrefund' AS board, 'One Acre Fund' AS name, 'https://oneacrefund.org' AS site, '["East Africa","Africa"]' AS geo
-  UNION ALL SELECT 'givedirectly', 'GiveDirectly', 'https://www.givedirectly.org', '["Africa","Remote"]'
-  UNION ALL SELECT 'moniepoint', 'Moniepoint', 'https://moniepoint.com', '["Nigeria","Kenya","Remote"]'
-  UNION ALL SELECT 'raisingthevillage', 'Raising The Village', 'https://raisingthevillage.org', '["Uganda","Canada"]'
-  UNION ALL SELECT 'acumen', 'Acumen', 'https://acumen.org', '["Worldwide"]'
-  UNION ALL SELECT 'teachforall', 'Teach For All', 'https://teachforall.org', '["Remote","Worldwide"]'
-  UNION ALL SELECT 'canonical', 'Canonical', 'https://canonical.com', '["Remote","Worldwide"]'
-  UNION ALL SELECT 'wikimedia', 'Wikimedia Foundation', 'https://wikimediafoundation.org', '["Remote","Worldwide"]'
-  UNION ALL SELECT 'mozilla', 'Mozilla', 'https://www.mozilla.org', '["Remote","Europe","North America"]'
-  UNION ALL SELECT 'gitlab', 'GitLab', 'https://about.gitlab.com', '["Remote","Worldwide"]'
-) b;
+FROM (SELECT value->>'board' AS board, value->>'name' AS name, value->>'site' AS site, value->'geo' AS geo FROM json_each('[
+  {"board": "oneacrefund", "name": "One Acre Fund", "site": "https://oneacrefund.org", "geo": ["East Africa", "Africa"]},
+  {"board": "givedirectly", "name": "GiveDirectly", "site": "https://www.givedirectly.org", "geo": ["Africa", "Remote"]},
+  {"board": "moniepoint", "name": "Moniepoint", "site": "https://moniepoint.com", "geo": ["Nigeria", "Kenya", "Remote"]},
+  {"board": "raisingthevillage", "name": "Raising The Village", "site": "https://raisingthevillage.org", "geo": ["Uganda", "Canada"]},
+  {"board": "acumen", "name": "Acumen", "site": "https://acumen.org", "geo": ["Worldwide"]},
+  {"board": "teachforall", "name": "Teach For All", "site": "https://teachforall.org", "geo": ["Remote", "Worldwide"]},
+  {"board": "canonical", "name": "Canonical", "site": "https://canonical.com", "geo": ["Remote", "Worldwide"]},
+  {"board": "wikimedia", "name": "Wikimedia Foundation", "site": "https://wikimediafoundation.org", "geo": ["Remote", "Worldwide"]},
+  {"board": "mozilla", "name": "Mozilla", "site": "https://www.mozilla.org", "geo": ["Remote", "Europe", "North America"]},
+  {"board": "gitlab", "name": "GitLab", "site": "https://about.gitlab.com", "geo": ["Remote", "Worldwide"]}
+]')) b;
 
 -- Follow more pages so busy periods are not lost between runs.
 UPDATE sources SET config = '{"worldwide":true,"rows":100,"pages":3}', updated_at = '2026-12-24T00:00:00.000Z' WHERE id = 'src_worldbank_ea';
