@@ -49,4 +49,24 @@ describe('open contracting tenders', () => {
     expect(r.items).toHaveLength(58); // only 7 and its neighbour in the smallest piece are lost
     expect(r.skipped).toBe(2);
   });
+
+  it('says how far back a newest-first feed was read, and nothing when the order is unknown', async () => {
+    const read = async (dates: string[]) =>
+      (
+        await ocdsConnector.fetch(
+          source,
+          { ...config, url: 'https://ocds.example.org/feed', pages: 1 },
+          {
+            env: {} as any,
+            fetcher: (async () =>
+              Response.json({
+                releases: dates.map((date, i) => ({ ...release(String(i)), date })),
+              })) as unknown as typeof fetch,
+            now: new Date('2026-12-24'),
+          },
+        )
+      ).read_back_to;
+    expect(await read(['2026-12-23T10:00:00Z', '2026-12-03T12:00:00Z'])).toBe('2026-12-03T12:00:00.000Z');
+    expect(await read(['2026-12-03T12:00:00Z', '2026-12-23T10:00:00Z'])).toBeUndefined();
+  });
 });

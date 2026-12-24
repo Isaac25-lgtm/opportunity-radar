@@ -62,6 +62,13 @@ export type ConnectorResult = {
   items: NormalizedItem[];
   /** true only when the source returned its complete current listing (enables "missing" detection). */
   complete: boolean;
+  /** Ids the source still lists beyond `items`. Known ones are refreshed; new ones are not added. */
+  still_listed?: string[];
+  /**
+   * For feeds of new and changed notices: everything changed since this time was read. A notice we hold that is
+   * not in the feed is then unchanged, so it stays current until its closing date.
+   */
+  read_back_to?: string;
   /** Records the source returned that were deliberately skipped (e.g. contract awards). */
   skipped: number;
 };

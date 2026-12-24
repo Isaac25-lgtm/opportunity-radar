@@ -176,13 +176,17 @@ export const ocdsConnector: Connector = {
     const pages = Math.min(10, Math.max(1, Number(config.pages) || 3));
     const lost = { n: 0 };
     const releases: any[] = [];
+    let readBackTo: string | undefined;
     if (template.includes('{page}')) {
       const size = 50;
       for (let p = 1; p <= pages; p++) {
         const before = lost.n;
         const got = await getNumberedPage(template, p, size, ctx, lost);
         releases.push(...got);
-        if (got.length + (lost.n - before) < size) break;
+        if (got.length + (lost.n - before) < size) {
+          if (template !== config.url) readBackTo = `${day(days)}T23:59:59.999Z`;
+          break;
+        }
       }
       if (!releases.length && lost.n) throw new FetchError('Source error on every page', 500, true);
     } else {
@@ -198,6 +202,9 @@ export const ocdsConnector: Connector = {
             : '';
       }
     }
+    // Newest first: the last date tells how far back we read.
+    const [newest, oldest] = [releases[0], releases.at(-1)].map((r) => Date.parse(String(r?.date ?? '')));
+    if (!readBackTo && newest > oldest) readBackTo = new Date(oldest).toISOString();
     const items = new Map<string, NormalizedItem>();
     let skipped = lost.n;
     for (const r of releases) {
@@ -206,6 +213,6 @@ export const ocdsConnector: Connector = {
       if (!item) skipped++;
       else if (!items.has(item.external_id)) items.set(item.external_id, item);
     }
-    return { items: [...items.values()], complete: false, skipped };
+    return { items: [...items.values()], complete: false, skipped, read_back_to: readBackTo };
   },
 };

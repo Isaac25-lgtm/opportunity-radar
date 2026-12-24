@@ -6,6 +6,9 @@ import {
   maybeStartScheduledRun,
   expireOpportunities,
 } from '../../worker/domain/ingestion/pipeline';
+import { CONNECTORS } from '../../worker/domain/ingestion/connectors';
+import { mapWorldBankNotice } from '../../worker/domain/ingestion/connectors/official';
+import type { ConnectorResult } from '../../worker/domain/ingestion/types';
 import { createEnv, json, mockFetch, type TestEnv } from './helpers';
 
 const wb = JSON.parse(readFileSync('tests/fixtures/worldbank-uganda.json', 'utf8'));
@@ -305,6 +308,55 @@ describe('ingestion pipeline', () => {
     expect(
       await count("SELECT COUNT(*) n FROM opportunities WHERE source_id = 'src_lever' AND status = 'open'"),
     ).toBe(2);
+  });
+
+  it('an unchanged listing counts as checked only when the source was read far enough', async () => {
+    const checked = async () =>
+      (await env.DB.prepare(
+        "SELECT o.last_checked_at t FROM opportunities o JOIN source_records r ON r.opportunity_id = o.id WHERE r.source_id = 'src_feed' AND r.external_id = 'A'",
+      ).first<{ t: string }>())!.t;
+    const source = {
+      id: 'src_feed',
+      slug: 'feed',
+      name: 'Feed',
+      connector: 'feedtest',
+      config: '{}',
+    };
+    await env.DB.prepare(
+      `INSERT INTO sources (id, slug, name, owner, website, source_type, connector, config, categories, geography, access_method, verification_policy, automation, enabled, created_at, updated_at)
+       SELECT ?, ?, ?, owner, website, source_type, ?, '{}', categories, geography, access_method, verification_policy, automation, 1, created_at, updated_at FROM sources WHERE id = 'src_lever'`,
+    )
+      .bind(source.id, source.slug, source.name, source.connector)
+      .run();
+    const item = mapWorldBankNotice(wbNotice('A'))!;
+    let reply: ConnectorResult = { items: [item], complete: false, skipped: 0 };
+    CONNECTORS.feedtest = { type: 'feedtest', fetch: async () => reply };
+    const run = async (h: number) => {
+      const now = new Date(NOW.getTime() + h * 3600_000);
+      await startRun(env, 'test', { sourceIds: ['src_feed'], now });
+      await drainTasks(env, { max: 5, now, fetcher });
+      return now.toISOString();
+    };
+    const first = await run(200);
+    reply = { items: [], complete: false, skipped: 0 };
+    await run(207);
+    expect(await checked()).toBe(first); // not in the list, and nothing says why
+    reply = {
+      items: [],
+      complete: false,
+      skipped: 0,
+      read_back_to: new Date(NOW.getTime() + 210 * 3600_000).toISOString(),
+    };
+    await run(214);
+    expect(await checked()).toBe(first); // a gap since the last visit at 207 h
+    reply = { ...reply, read_back_to: NOW.toISOString() };
+    const covered = await run(221);
+    expect(await checked()).toBe(covered);
+    reply = { items: [], complete: false, skipped: 0, still_listed: ['A', 'never-seen'] };
+    const listed = await run(228);
+    expect(await checked()).toBe(listed);
+    expect(await count("SELECT COUNT(*) n FROM source_records WHERE source_id = 'src_feed'")).toBe(1);
+    delete CONNECTORS.feedtest;
   });
 
   it('expires opportunities whose published deadline has passed', async () => {

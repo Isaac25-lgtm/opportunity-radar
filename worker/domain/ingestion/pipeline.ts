@@ -170,7 +170,14 @@ async function processTask(env: Env, taskId: string, now: Date, fetcher?: typeof
     if (!connector) throw new FetchError(`Unknown connector "${source.connector}"`, undefined, false);
     const config = parseJson<Record<string, any>>(source.config, {});
     const result = await connector.fetch(source, config, { env, fetcher, now });
-    const stats = await upsertItems(env, source, result.items, task.run_id, now);
+    const stats = await upsertItems(env, source, result.items, task.run_id, now, result.still_listed);
+    // Only when the feed was read back past our last visit, so no change can have slipped between the two.
+    if (result.read_back_to && source.last_success_at && result.read_back_to <= source.last_success_at)
+      await env.DB.prepare(
+        "UPDATE opportunities SET last_checked_at = ? WHERE source_id = ? AND status = 'open' AND deadline_at > ?",
+      )
+        .bind(ts, source.id, ts)
+        .run();
     if (result.complete && result.items.length > 0) await markMissing(env, source.id, task.run_id, now);
     await env.DB.batch([
       env.DB.prepare(
@@ -268,6 +275,7 @@ export async function upsertItems(
   items: NormalizedItem[],
   runId: string | null,
   now = new Date(),
+  stillListed: string[] = [],
 ): Promise<UpsertStats> {
   const ts = nowIso(now);
   const stats: UpsertStats = { seen: 0, created: 0, updated: 0, invalid: 0, changedIds: [] };
@@ -420,6 +428,12 @@ export async function upsertItems(
     ]);
     stats.created++;
     stats.changedIds.push(oppId);
+  }
+  for (const id of new Set(stillListed)) {
+    const rec = existing.get(id);
+    if (!rec || seenInBatch.has(id)) continue;
+    unchanged.push(id);
+    unchangedOpp.push(rec.opportunity_id);
   }
   // Bulk-touch unchanged records (bounded parameter lists).
   for (let i = 0; i < unchanged.length; i += 80) {

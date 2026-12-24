@@ -90,54 +90,59 @@ export function mapWorldBankNotice(n: any): NormalizedItem | null {
 export const worldBankConnector: Connector = {
   type: 'worldbank',
   async fetch(_source, config, ctx) {
-    // `worldwide: true` asks for the latest notices from every country in one request;
-    // otherwise one request per listed country.
+    // `worldwide: true` asks for every notice still open, from every country, page by page;
+    // otherwise one request for the latest notices of each listed country.
     const worldwide = config.worldwide === true;
     const countries: (string | null)[] = worldwide
       ? [null]
       : Array.isArray(config.countries) && config.countries.length
-        ? config.countries
+        ? config.countries.slice(0, 10)
         : ['Uganda'];
-    const rows = Math.min(100, Math.max(5, Number(config.rows) || 50));
+    const rows = worldwide ? 100 : Math.min(100, Math.max(5, Number(config.rows) || 50));
+    // A day back, because a closing day ends later in the west than it does in UTC.
+    const openFrom = new Date(ctx.now.getTime() - 86400_000).toISOString().slice(0, 10);
     const items: NormalizedItem[] = [];
-    let skipped = 0;
-    const pages = worldwide ? Math.min(5, Math.max(1, Number(config.pages) || 1)) : 1;
-    const requests = countries
-      .slice(0, 10)
-      .flatMap((c) => Array.from({ length: pages }, (_, i) => [c, i] as const));
     const seen = new Set<string>();
-    for (const [country, page] of requests) {
-      const qs = new URLSearchParams({
-        format: 'json',
-        rows: String(rows),
-        notice_type_exact: WB_TYPES.join('^'),
-        srt: 'submission_date',
-        order: 'desc',
-      });
-      if (country) qs.set('project_ctry_name_exact', country);
-      if (page) qs.set('os', String(page * rows));
-      const res = await safeFetch(`https://search.worldbank.org/api/v2/procnotices?${qs}`, {
-        fetcher: ctx.fetcher,
-        timeoutMs: 25000,
-      });
-      let j: any;
-      try {
-        j = JSON.parse(res.text);
-      } catch {
-        throw new FetchError('World Bank API returned invalid JSON', res.status, true);
-      }
-      if (!Array.isArray(j?.procnotices))
-        throw new FetchError('World Bank API: unexpected response shape', res.status, false);
-      for (const n of j.procnotices) {
-        const item = mapWorldBankNotice(n);
-        if (item && seen.has(item.external_id)) continue;
-        if (item) {
-          seen.add(item.external_id);
-          items.push(item);
-        } else skipped++;
+    let skipped = 0;
+    let complete = false;
+    for (const country of countries) {
+      for (let page = 0; page < (worldwide ? 8 : 1); page++) {
+        const qs = new URLSearchParams({
+          format: 'json',
+          rows: String(rows),
+          notice_type_exact: WB_TYPES.join('^'),
+          srt: 'submission_date',
+          order: 'desc',
+        });
+        if (worldwide) qs.set('deadline_strdate', openFrom);
+        if (country) qs.set('project_ctry_name_exact', country);
+        if (page) qs.set('os', String(page * rows));
+        const res = await safeFetch(`https://search.worldbank.org/api/v2/procnotices?${qs}`, {
+          fetcher: ctx.fetcher,
+          timeoutMs: 25000,
+        });
+        let j: any;
+        try {
+          j = JSON.parse(res.text);
+        } catch {
+          throw new FetchError('World Bank API returned invalid JSON', res.status, true);
+        }
+        if (!Array.isArray(j?.procnotices))
+          throw new FetchError('World Bank API: unexpected response shape', res.status, false);
+        for (const n of j.procnotices) {
+          const item = mapWorldBankNotice(n);
+          if (item && seen.has(item.external_id)) continue;
+          if (item) {
+            seen.add(item.external_id);
+            items.push(item);
+          } else skipped++;
+        }
+        // Only a list read to its end can show that a notice was withdrawn.
+        complete = worldwide && Number(j.total) > 0 && (page + 1) * rows >= Number(j.total);
+        if (complete || j.procnotices.length < rows) break;
       }
     }
-    return { items, complete: false, skipped };
+    return { items, complete, skipped };
   },
 };
 
@@ -207,12 +212,15 @@ export const grantsGovConnector: Connector = {
     const rows = Math.min(50, Math.max(5, Number(config.rows) || 25));
     const items: NormalizedItem[] = [];
     const seen = new Set<string>();
+    const stillListed: string[] = [];
     let skipped = 0;
+    let complete = true;
     for (const keyword of keywords.slice(0, 5)) {
       const res = await safeFetch('https://api.grants.gov/v1/api/search2', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, keyword, oppStatuses: 'forecasted|posted' }),
+        // All matches, to learn what is still listed; only the best `rows` are added.
+        body: JSON.stringify({ rows: 500, keyword, oppStatuses: 'forecasted|posted' }),
         fetcher: ctx.fetcher,
       });
       let j: any;
@@ -227,14 +235,19 @@ export const grantsGovConnector: Connector = {
           res.status,
           true,
         );
-      for (const h of j.data.oppHits) {
+      if (!(Number(j.data.hitCount) <= j.data.oppHits.length)) complete = false;
+      for (const [i, h] of j.data.oppHits.entries()) {
         if (seen.has(String(h.id))) continue;
-        seen.add(String(h.id));
         const item = mapGrantsGov(h);
+        if (i >= rows) {
+          if (item && item.status_hint !== 'closed') stillListed.push(item.external_id);
+          continue;
+        }
+        seen.add(String(h.id));
         if (item) items.push(item);
         else skipped++;
       }
     }
-    return { items, complete: false, skipped };
+    return { items, complete, skipped, still_listed: stillListed };
   },
 };

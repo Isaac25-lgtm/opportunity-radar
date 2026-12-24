@@ -39,6 +39,34 @@ describe('World Bank connector coverage', () => {
     expect(urls[0]).not.toContain('project_ctry_name_exact');
     expect(urls[0]).toContain('rows=100');
   });
+  it('worldwide mode reads every notice still open, and says so only when it reached the end', async () => {
+    const [notice] = fx('worldbank-uganda.json').procnotices as any[];
+    const read = async (total: number) => {
+      const urls: URL[] = [];
+      const fetcher = (async (url: string) => {
+        urls.push(new URL(String(url)));
+        const from = Number(urls.at(-1)!.searchParams.get('os') ?? 0);
+        const n = Math.max(0, Math.min(100, total - from));
+        return new Response(
+          JSON.stringify({
+            total: String(total),
+            procnotices: Array.from({ length: n }, (_, i) => ({ ...notice, id: `OP${from + i}` })),
+          }),
+        );
+      }) as unknown as typeof fetch;
+      const now = new Date('2026-12-24T10:00:00Z');
+      const r = await worldBankConnector.fetch(
+        {} as any,
+        { worldwide: true },
+        { env: {} as any, fetcher, now },
+      );
+      return { urls, r };
+    };
+    const { urls, r } = await read(250);
+    expect(urls[0].searchParams.get('deadline_strdate')).toBe('2026-12-23');
+    expect([urls.length, r.items.length, r.complete]).toEqual([3, 250, true]);
+    expect((await read(2000)).r.complete).toBe(false);
+  });
   it('country mode makes one request per listed country', async () => {
     const urls = await run({ countries: ['Kenya', 'Ghana'] });
     expect(urls.map((u) => new URL(u).searchParams.get('project_ctry_name_exact'))).toEqual([
