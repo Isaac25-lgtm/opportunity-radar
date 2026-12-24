@@ -10,8 +10,8 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)             |
-| Live Worker version | `a1d7e676-647d-472a-bbfa-5569ae2587e6` at 100%                                                            |
-| Rollback version    | `01d8738f-c957-4153-8924-9ef351d7a408`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
+| Live Worker version | `a8aa0826-f8d3-4fb2-951c-53a60050e47f` at 100%                                                            |
+| Rollback version    | `a1d7e676-647d-472a-bbfa-5569ae2587e6`. Do not go back past `75db1fbc-…` (it has the missing-script fix)  |
 | Migrations          | `0001` to `0009` applied to production, all additive                                                      |
 | Tests               | 490 passing (Vitest). They need no local server: `npx vitest run`                                         |
 | Not in `main`       | GitHub's default branch is still `release/v1.0`. Only the owner can switch it, in the repository settings |
@@ -24,6 +24,7 @@ useful for the reasons behind the design, but where the two differ, the first pa
    checked on a preview URL and then on production.
 3. "give it capabilities to write also ordinary CVs and cover letters without colorings".
 4. "run tests on the browser on the full system functionality and give Codex a handoff".
+5. "look at the dashboard - give it the look of a proper homepage".
 
 Left out on purpose, because they need the owner: online payments and trials (merchant account), email (provider), a
 Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, multi-currency company finances, a CI workflow.
@@ -45,7 +46,8 @@ Word file. AI facts are kept only with a quote that is really in the notice. Pri
 **Plain CV and letters** (section 4).
 
 **Sources** (`docs/OPPORTUNITY_SOURCES.md`): 15 automatic sources, about 1,300 open listings. New sources are checked on the next
-tick. The World Bank source reads every notice still open. An unchanged listing counts as re-checked only if the source
+tick. The World Bank source reads every notice still open, and takes the country from
+the title, project or contact when the country field is empty. An unchanged listing counts as re-checked only if the source
 was read far enough to prove it (`still_listed` and `read_back_to` in `worker/domain/ingestion/types.ts`).
 
 **Alerts and reminders** (`worker/domain/alerts.ts`): page through all members and resume; reminders at 72 and 24 hours.
@@ -54,6 +56,10 @@ was read far enough to prove it (`still_listed` and `read_back_to` in `worker/do
 home page, marked "cache for a year", which broke the site for that browser. Now a missing file is a real 404 that is
 never cached (`worker/index.ts`, `not_found_handling: "none"`), scripts live in `/static/`, and a page that fails to load
 its script retries (`src/lib/lazyPage.ts`). `tests/unit/assets.test.ts` guards this.
+
+**Dashboard** (`src/pages/app/Dashboard.tsx`): looks like a home page now, with the same sections in the same order. An
+edge-to-edge photo greeting (`HeroSlideshow` with `light`; its photos follow the person's profiles), photo cards for the three
+profiles, and the site footer. `AppLayout` lets only `/app` run edge to edge.
 
 **Smaller:** closing dates show the earlier of the official and the reader's day; error messages scroll into view; a
 dropped read is retried once (saves never are); page titles; plainer wording.

@@ -421,13 +421,16 @@ export function RequireAuth({ children, admin }: { children: ReactNode; admin?: 
 }
 
 export function AppLayout() {
+  // The dashboard is the member's home page: its photo runs edge to edge and it ends with the site footer.
+  const home = useLocation().pathname.replace(/\/$/, '') === '/app';
   return (
     <RequireAuth>
       <div className="min-h-screen bg-ink-50">
         <AppHeader />
-        <main id="main" className="container-page py-6 sm:py-8">
+        <main id="main" className={home ? undefined : 'container-page py-6 sm:py-8'}>
           <Outlet />
         </main>
+        {home && <PublicFooter />}
       </div>
     </RequireAuth>
   );
