@@ -293,13 +293,6 @@ export function deadlinePassed(o: MatchOpportunity, now: Date): boolean {
   return Number.isFinite(d) && d < now.getTime();
 }
 
-export function formatDeadline(o: MatchOpportunity): string {
-  if (!o.deadline_at) return '';
-  const d = new Date(o.deadline_at);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
-}
-
 /** Combine components into a 0-100 relevance score; null when known coverage is too low. */
 export function combine(
   components: Component[],
@@ -399,7 +392,8 @@ export function finalize(
     ev.miss(UNVERIFIED_NOTE);
   }
 
-  const dl = formatDeadline(o);
+  // No date here: the closing date is shown beside this, in the reader's own timezone.
+  const dl = o.deadline_at ? ' before it closes' : '';
   let next: string;
   switch (eligibility) {
     case 'not_eligible':
@@ -411,10 +405,10 @@ export function finalize(
         : 'Add more detail to your profile so this can be assessed.';
       break;
     case 'potential':
-      next = `Confirm ${ev.missing.length === 1 ? 'this requirement' : 'these requirements'} on the official page${dl ? `, then apply before ${dl}` : ''}.`;
+      next = `Check the full requirements on the official page${dl && `, then apply${dl}`}.`;
       break;
     default:
-      next = `Review the official notice and apply${dl ? ` before ${dl}` : ''}.`;
+      next = `Review the official notice and apply${dl}.`;
   }
   if (ev.conflicts.length && eligibility !== 'not_eligible')
     next = `Outside your preferences: ${ev.conflicts[0]}`;

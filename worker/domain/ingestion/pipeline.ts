@@ -180,7 +180,7 @@ async function processTask(env: Env, taskId: string, now: Date, fetcher?: typeof
         `UPDATE sources SET last_success_at = ?, consecutive_failures = 0, last_error = ?, last_item_at = COALESCE(?, last_item_at), updated_at = ? WHERE id = ?`,
       ).bind(
         ts,
-        stats.invalid ? `${stats.invalid} invalid record(s) skipped` : null,
+        stats.invalid ? `${stats.invalid} skipped (already closed, repeated or incomplete)` : null,
         stats.created ? ts : null,
         ts,
         source.id,

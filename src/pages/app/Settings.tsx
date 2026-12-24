@@ -89,7 +89,7 @@ export default function Settings() {
             label="Timezone"
             value={tz}
             onChange={(e) => setTz(e.target.value)}
-            options={TZS.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+            options={TZS.map((t) => ({ value: t, label: t.replaceAll('_', ' ') }))}
             hint="Used for deadlines and quiet hours."
           />
         </div>

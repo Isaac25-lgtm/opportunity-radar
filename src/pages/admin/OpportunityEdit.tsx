@@ -300,7 +300,7 @@ export default function OpportunityEdit() {
             'verified_ats',
             'aggregator_only',
             'unverified',
-          ].map((v) => ({ value: v, label: v.replace('_', ' ') }))}
+          ].map((v) => ({ value: v, label: v.replaceAll('_', ' ') }))}
         />
         <TextInput
           label="Deadline (local time)"

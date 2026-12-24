@@ -80,7 +80,7 @@ export default function Opportunities() {
           placeholder="Any"
           options={['open', 'closed', 'expired', 'cancelled', 'status_uncertain'].map((v) => ({
             value: v,
-            label: v.replace('_', ' '),
+            label: v.replaceAll('_', ' '),
           }))}
         />
         <SelectInput
@@ -94,7 +94,7 @@ export default function Opportunities() {
             'aggregator_only',
             'admin_verified',
             'unverified',
-          ].map((v) => ({ value: v, label: v.replace('_', ' ') }))}
+          ].map((v) => ({ value: v, label: v.replaceAll('_', ' ') }))}
         />
         <label className="flex items-center gap-2 text-sm font-medium sm:col-span-5">
           <input

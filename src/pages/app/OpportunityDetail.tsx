@@ -89,7 +89,18 @@ function Req({ r }: { r: Record<string, any> }) {
     rows.push(['Visa sponsorship', r.visa_sponsorship ? 'Mentioned as available' : 'Not offered']);
   if (r.education_level)
     rows.push(['Minimum education', EDUCATION_LABELS[r.education_level as keyof typeof EDUCATION_LABELS]]);
-  if (list(r.degree_levels)) rows.push(['Levels offered', list(r.degree_levels)]);
+  if (list(r.degree_levels))
+    rows.push([
+      'Levels offered',
+      list(
+        r.degree_levels.map(
+          (l: string) =>
+            ({ bachelor: "Bachelor's", master: "Master's", phd: 'PhD', postdoc: 'Postdoctoral' })[l] ??
+            EDUCATION_LABELS[l as keyof typeof EDUCATION_LABELS] ??
+            l,
+        ),
+      ),
+    ]);
   if (r.min_experience_years) rows.push(['Experience', `${r.min_experience_years}+ years`]);
   if (list(r.fields)) rows.push(['Fields', list(r.fields)]);
   if (list(r.skills)) rows.push(['Skills mentioned', list(r.skills)]);

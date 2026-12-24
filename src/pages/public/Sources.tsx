@@ -5,10 +5,10 @@ import { relTime } from '../../lib/format';
 
 const TYPE_LABEL: Record<string, string> = {
   official: 'Official',
-  ats: 'Employer ATS',
+  ats: 'Employer careers page',
   aggregator: 'Aggregator',
   partner: 'Partner',
-  curated: 'Admin-curated',
+  curated: 'Checked by our team',
 };
 
 export default function Sources() {
@@ -37,7 +37,7 @@ export default function Sources() {
                       {TYPE_LABEL[s.source_type] ?? s.source_type}
                     </span>
                     <span className="chip bg-ink-100 text-ink-600">
-                      {s.automation === 'curated' ? 'Manually curated' : 'Automated'}
+                      {s.automation === 'curated' ? 'Added by hand' : 'Automated'}
                     </span>
                     <span
                       className={cx('chip', s.enabled ? 'bg-ok-50 text-ok-700' : 'bg-ink-100 text-ink-500')}
