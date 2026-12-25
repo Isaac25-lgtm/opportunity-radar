@@ -26,7 +26,13 @@
   "benin": ["beninese"],
   "burkina faso": ["burkinabe", "burkinab\u00e9"],
   "cabo verde": ["cape verde", "cape verdean", "cabo verdean"],
-  "cote d'ivoire": ["ivory coast", "ivorian", "c\u00f4te d\u2019ivoire", "c\u00f4te d'ivoire", "cote d\u2019ivoire"],
+  "cote d'ivoire": [
+    "ivory coast",
+    "ivorian",
+    "c\u00f4te d\u2019ivoire",
+    "c\u00f4te d'ivoire",
+    "cote d\u2019ivoire"
+  ],
   "gambia": ["the gambia", "gambian", "gambia, the"],
   "ghana": ["ghanaian"],
   "guinea": ["guinean"],
