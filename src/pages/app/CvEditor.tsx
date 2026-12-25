@@ -190,11 +190,7 @@ function Editor({ id }: { id: string }) {
         <div className="flex items-center gap-3 border-b border-ink-100 px-4 py-3 sm:px-10">
           <button
             type="button"
-            onClick={() =>
-              void persist()
-                .then(() => nav('/app/cvs'))
-                .catch(() => {})
-            }
+            onClick={() => nav('/app/cvs')}
             className="rounded p-1.5 text-ink-500 hover:bg-ink-100"
             aria-label="Back to CVs"
           >

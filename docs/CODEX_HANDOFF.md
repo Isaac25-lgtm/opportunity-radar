@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
-| Live Worker version | `81c3ee81-33db-4a5f-be7a-311aae3458b8` at 100%                                                           |
-| Rollback version    | `995e55f9-3fbb-4633-8517-824adb2beeb8`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
-| Migrations          | `0001` to `0012` applied to production, all additive                                                     |
-| Tests               | 546 passing (Vitest). They need no local server: `npx vitest run`                                        |
+| Live Worker version | `a74a21cd-ceb1-42b5-b782-de90c9a0b58c` at 100%                                                           |
+| Rollback version    | `81c3ee81-33db-4a5f-be7a-311aae3458b8`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Migrations          | `0001` to `0013` applied to production, all additive                                                     |
+| Tests               | 593 passing (Vitest). They need no local server: `npx vitest run`                                        |
 | Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
 
 ## 2. What the owner asked for in December
@@ -181,11 +181,46 @@ look for `"problems":[]`.
 
 Checked and not changed: the World Bank limit is 800 notices and 414 are open; if it is passed, nothing is closed by mistake.
 
+## 4g. Fixes after the independent Codex audit (25 December)
+
+Codex tested and audited a copy of the code (`gpt-6.3-astra`, medium). Round one gave 16 audit findings and 8 from testing; round
+two checked the fixes and found 11 gaps, 10 of them now closed. Tests: `tests/integration/second-opinion.test.ts` (fail on the old
+code), `independent.test.ts` (written by Codex), `tests/unit/zoned.test.ts`, `letter.test.ts`, `ai-service/tests`.
+
+**One source leads each listing** (`applyUpdate` in `worker/domain/ingestion/pipeline.ts`). The source in `opportunities.source_id`
+decides its text, dates, rules and addresses. A better-verified one takes over; an equal one only when the leader stops listing it or
+is switched off (`handOver`). Others only confirm that it exists. What a source said and its effect are written in one batch.
+The same title in another town is another listing (`samePlace`).
+
+**Followers.** `deadlineChanged` and `statusNotice` are the only way a date or status change reaches people, from a source or an
+administrator: announced, moved, removed, cancelled. Days are written in the listing's own time zone. Each kind of notice follows the
+person's choice (`WANTS`) when it is made and again when the email leaves. "Off" as a frequency is about new matches only.
+
+**Administrators.** Rules count as checked only after ticking "I compared these requirements with the official notice". If the notice
+changes later, `meta.review_needed` withdraws that until it is ticked again. The deadline field works in the listing's time zone
+(`shared/zoned.ts`). Merging two listings joins the tracker entries of people who followed both.
+
+**Tenders.** A release with only an award closes the tender, and an older release cannot undo a newer one (`meta.source_version`).
+
+**Accounts.** Migration 0013 has triggers that refuse any new row for a deleted account: **a new table with `user_id` needs one too**.
+It also allows one tracker entry per person and listing. The data export adds CV versions, matches and usage.
+
+**AI.** Money and allowance are settled in the month they were taken from. Links, street addresses and the person's name inside CV text are removed
+where recognised; the Privacy page says that this is not complete.
+
+**Screens.** The CV editor saves before a link is followed and asks only if that fails. Currency resets when the account changes.
+
+**Health.** 503 also when the schedule never ran or no source was ever read, and with the database down whether signed in or not.
+
+**Open from this audit:** an award read for a tender we never held is not remembered, so an older release of it arriving later could show it as
+open until its closing date. The second half of round two (sign-in, limits, connectors, search, matching, pages, texts) stopped at the
+Codex usage limit without findings.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 546 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 593 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |

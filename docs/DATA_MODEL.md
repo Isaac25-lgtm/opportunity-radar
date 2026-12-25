@@ -44,5 +44,7 @@ JSON columns hold text validated by the zod schemas in `shared/`.
   confirmations say. `deleted_at` is no longer set on these tables; the daily clean-up removes any row that still has it.
 - Account deletion removes profiles, CVs, letters, documents (and their bytes), applications, saved items,
   notifications, matches and sessions, and anonymises the user row. Payment rows are kept for accounting.
+- Migration 0013: one active tracker entry per person and listing, and triggers (`closed_account_*`) that ignore any new row for a
+  deleted account. A new table with `user_id` needs its own trigger.
 - Seed data (`0002_reference_data.sql`) contains plans, the source registry and configuration only — no users and no
   opportunities. Nothing is ever shown as live unless it came from a source or an administrator.
