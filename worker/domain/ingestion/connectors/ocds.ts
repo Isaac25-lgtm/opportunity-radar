@@ -221,6 +221,8 @@ export const ocdsConnector: Connector = {
     // Newest first: the last date tells how far back we read.
     const [newest, oldest] = [releases[0], releases.at(-1)].map((r) => Date.parse(String(r?.date ?? '')));
     if (!readBackTo && newest > oldest) readBackTo = new Date(oldest).toISOString();
+    // Part of the feed could not be read: whatever changed there is unknown, so nothing counts as unchanged.
+    if (lost.n) readBackTo = undefined;
     // Only the latest release of each procurement counts, whatever it says and whatever order they come in.
     const latest = new Map<string, any>();
     const at = (r: any) => Date.parse(String(r?.date ?? '')) || 0;
@@ -236,6 +238,6 @@ export const ocdsConnector: Connector = {
       if (item) items.set(item.external_id, item);
       else skipped++;
     }
-    return { items: [...items.values()], complete: false, skipped, read_back_to: readBackTo };
+    return { items: [...items.values()], complete: false, skipped, read_back_to: readBackTo, unread: lost.n };
   },
 };

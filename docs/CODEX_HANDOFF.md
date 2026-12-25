@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
-| Live Worker version | `7187b373-aa96-4109-9ca1-7810c25a1052` at 100%                                                           |
-| Rollback version    | `a74a21cd-ceb1-42b5-b782-de90c9a0b58c`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Live Worker version | `3b34b82c-17ef-469e-96ae-0d1e0d82ffc8` at 100%                                                           |
+| Rollback version    | `7187b373-aa96-4109-9ca1-7810c25a1052`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
 | Migrations          | `0001` to `0014` applied to production, all additive                                                     |
-| Tests               | 597 passing (Vitest). They need no local server: `npx vitest run`                                        |
+| Tests               | 605 passing (Vitest). They need no local server: `npx vitest run`                                        |
 | Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
 
 ## 2. What the owner asked for in December
@@ -213,8 +213,8 @@ where recognised; the Privacy page says that this is not complete.
 **Health.** 503 also when the schedule never ran or no source was ever read, and with the database down whether signed in or not.
 
 **Open from this audit:** an award read for a tender we never held is not remembered, so an older release of it arriving later could show it as
-open until its closing date. The second half of round two (sign-in, limits, connectors, search, matching, pages, texts) stopped at the
-Codex usage limit without findings.
+open until its closing date.
+The second half of round two ran after the free trial was added: see 4i.
 
 ## 4h. The free trial replaces the $0 plan
 
@@ -229,11 +229,28 @@ KNOWN_LIMITATIONS: Pesapal must first confirm that a first charge can be delayed
 - `planMiddleware` refuses new work with 402 when read-only. Downloads, deletions, settings and payment stay open.
 - Tests: `tests/integration/trial.test.ts`. `endTrial(env, client, plan?)` in `helpers.ts` puts a test person after the trial.
 
+## 4i. The last audit round of 25 December
+
+Twelve findings (4 high, 8 medium), all confirmed in the code and fixed:
+
+- **Shared computers:** the chat and the notice being checked are kept in the tab apart for each person (`src/lib/drafts.ts`) and removed at
+  sign-out. Use that file for any new draft. Pages and the chat start afresh when the account changes.
+- **Plans:** only profiles of kinds in the plan take a place. "Everything" is the biggest plan, also when it is not for sale. Payments count as
+  open only with a plan to buy.
+- **Scholarships:** a nationality rule is judged by nationality. Living in the country gives "confirm that residents may apply".
+- **Notices:** emails and pop-ups are checked again when they leave (trial or plan, kind switched off, listing closed). Trial notices carry no
+  date, because the app shows it in the reader's time zone. A frequency from a bigger plan no longer blocks saving other settings.
+- **Listings:** hiding one refills the page; a page past the end shows the last one. A feed read with gaps no longer marks unread listings as
+  checked, and Admin shows how many records could not be read.
+- **Check a notice:** a result goes away when its text changes.
+
+Codex traced code only and said it did not read every file: exports, small screens, all connectors and all texts are only partly covered.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 597 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 605 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |

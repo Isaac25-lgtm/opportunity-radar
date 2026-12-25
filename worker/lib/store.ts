@@ -83,11 +83,12 @@ export type PlanInfo = {
   read_only: boolean;
 };
 
+/** "Everything" is the biggest plan, also when it is not for sale at the moment: a promised trial does not shrink. */
 export async function userPlan(env: Env, userId: string): Promise<PlanInfo> {
   const now = nowIso();
   const r = await env.DB.prepare(
     `SELECT u.created_at, (SELECT json_extract(value, '$') FROM system_config WHERE key = 'trial.from') AS trial_from,
-       (SELECT entitlements FROM plans WHERE active = 1 ORDER BY sort DESC LIMIT 1) AS everything, held.*
+       (SELECT entitlements FROM plans ORDER BY sort DESC LIMIT 1) AS everything, held.*
      FROM users u LEFT JOIN (
        SELECT p.code, p.name, p.entitlements, p.sort,
          (SELECT MAX(x.current_period_end) FROM subscriptions x WHERE x.user_id = ?1 AND x.plan_id = s.plan_id AND x.status = 'active') AS paid_until

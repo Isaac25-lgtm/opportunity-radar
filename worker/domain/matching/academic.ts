@@ -66,25 +66,28 @@ export function matchAcademic(
   if (r.applicant_type === 'business')
     ev.disqualify('This call is for organisations/businesses, not individual students or researchers.');
 
-  // Nationality / residency eligibility — a required fact.
+  // Nationality — a required fact.
   if (r.eligible_countries.length) {
     ev.req(`Eligible countries: ${r.eligible_countries.join(', ')}`);
-    const nat = p.nationality || p.residence_country;
-    if (!nat) {
+    const list = r.eligible_countries.join(', ');
+    if (!p.nationality) {
       ev.miss('Add your nationality — this opportunity restricts eligible countries.');
       ev.insufficient = true;
     } else {
-      ev.fact(`Nationality/residence: ${nat}`);
-      const checks = [p.nationality, p.residence_country]
-        .filter(Boolean)
-        .map((c) => countryEligibility(r.eligible_countries, c));
-      if (checks.includes('yes')) ev.reason('Eligibility', `${nat} is within the stated eligible countries.`);
-      else if (checks.includes('unknown'))
-        ev.miss(`Confirm that ${nat} applicants are covered by: ${r.eligible_countries.join(', ')}.`);
-      else
-        ev.disqualify(
-          `Open to nationals/residents of ${r.eligible_countries.join(', ')}; your profile shows ${nat}.`,
+      ev.fact(`Nationality: ${p.nationality}`);
+      const check = countryEligibility(r.eligible_countries, p.nationality);
+      const lives =
+        !!p.residence_country && countryEligibility(r.eligible_countries, p.residence_country) === 'yes';
+      if (check === 'yes')
+        ev.reason('Eligibility', `${p.nationality} is within the stated eligible countries.`);
+      else if (check === 'unknown')
+        ev.miss(`Confirm that ${p.nationality} applicants are covered by: ${list}.`);
+      // Living there is not the same as being a national. Some notices accept residents, so ask, never assume.
+      else if (lives)
+        ev.miss(
+          `Open to nationals of ${list}. You live in ${p.residence_country}, but your nationality is ${p.nationality}: confirm that residents may apply.`,
         );
+      else ev.disqualify(`Open to nationals of ${list}; your profile shows ${p.nationality}.`);
     }
   }
 

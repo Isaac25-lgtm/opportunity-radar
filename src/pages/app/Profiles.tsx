@@ -17,8 +17,9 @@ export default function Profiles() {
   if (!data) return <LoadError error={error} retry={reload} />;
   const byType = Object.fromEntries(data.profiles.map((p) => [p.type, p]));
   const limit = me.plan?.entitlements.max_profiles ?? 1;
-  const atLimit = limit >= 0 && data.profiles.length >= limit;
   const allowed = me.plan?.entitlements.profile_types ?? ['career'];
+  // Profiles outside the plan are kept, but take no place in it.
+  const atLimit = limit >= 0 && data.profiles.filter((p) => allowed.includes(p.type)).length >= limit;
   return (
     <>
       <PageHeader
@@ -54,6 +55,9 @@ export default function Profiles() {
                     <p className="mt-2 text-xs text-ink-500">Missing: {p.missing.slice(0, 3).join(', ')}</p>
                   )}
                   <p className="mt-2 text-xs text-ink-500">Updated {relTime(p.updated_at)}</p>
+                  {!allowed.includes(t) && (
+                    <p className="mt-2 text-xs text-warn-700">Kept, but not matched on your current plan.</p>
+                  )}
                   <div className="mt-4 grid grid-cols-2 gap-2">
                     <Link to={`/app/profiles/${t}`} className="btn btn-sm btn-secondary">
                       Edit

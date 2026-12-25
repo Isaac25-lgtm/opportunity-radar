@@ -173,12 +173,13 @@ async function processTask(env: Env, taskId: string, now: Date, fetcher?: typeof
     const config = parseJson<Record<string, any>>(source.config, {});
     const result = await connector.fetch(source, config, { env, fetcher, now });
     const stats = await upsertItems(env, source, result.items, task.run_id, now, result.still_listed);
-    // Only when the feed was read back past our last visit, so no change can have slipped between the two.
-    if (result.read_back_to && source.last_success_at && result.read_back_to <= source.last_success_at)
+    // Only listings that were current when this reading starts, so no change can have slipped in between. Counted for each
+    // listing, because the visit before may itself have had a gap.
+    if (result.read_back_to)
       await env.DB.prepare(
-        "UPDATE opportunities SET last_checked_at = ? WHERE source_id = ? AND status = 'open' AND deadline_at > ?",
+        "UPDATE opportunities SET last_checked_at = ? WHERE source_id = ? AND status = 'open' AND deadline_at > ? AND last_checked_at >= ?",
       )
-        .bind(ts, source.id, ts)
+        .bind(ts, source.id, ts, result.read_back_to)
         .run();
     // An empty list counts: an employer may have closed every vacancy. Not when we could read none of it, though.
     if (result.complete && (result.items.length > 0 || !result.skipped))
@@ -191,7 +192,12 @@ async function processTask(env: Env, taskId: string, now: Date, fetcher?: typeof
         `UPDATE sources SET last_success_at = ?, consecutive_failures = 0, last_error = ?, last_item_at = COALESCE(?, last_item_at), updated_at = ? WHERE id = ?`,
       ).bind(
         ts,
-        stats.invalid ? `${stats.invalid} skipped (already closed, repeated or incomplete)` : null,
+        [
+          result.unread && `${result.unread} records could not be read: the source failed on them`,
+          stats.invalid && `${stats.invalid} skipped (already closed, repeated or incomplete)`,
+        ]
+          .filter(Boolean)
+          .join('; ') || null,
         stats.created ? ts : null,
         ts,
         source.id,

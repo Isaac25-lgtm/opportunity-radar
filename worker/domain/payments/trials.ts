@@ -4,16 +4,17 @@ import { TRIAL_DAYS } from '../../../shared/entitlements';
 import { nowIso } from '../../lib/util';
 import { paymentProvider } from './providers';
 
-/** Can people pay online right now? */
+/** Can people pay online right now? That takes a provider and a plan to choose. */
 export async function paymentsOpen(env: Env): Promise<boolean> {
   const provider = paymentProvider(env, env.APP_URL ?? '');
   if (!provider) return false;
-  return provider.name === 'mock' || (await getConfig(env, 'payments.enabled', false)) === true;
+  if (provider.name !== 'mock' && (await getConfig(env, 'payments.enabled', false)) !== true) return false;
+  return !!(await env.DB.prepare('SELECT 1 FROM plans WHERE active = 1 AND price_minor > 0 LIMIT 1').first());
 }
 
 /**
  * Scheduler step. Trials start to count when payments open, and stop counting when payments close, so nobody is shut
- * out without a way to pay. People are told when their days start, two days before they end, and when they ended.
+ * out without a way to pay. No dates in the notices: the app shows the end in the reader's own time zone. People are told when their days start, two days before they end, and when they ended.
  */
 export async function runTrials(env: Env, now = new Date()) {
   const ts = nowIso(now);
@@ -44,14 +45,14 @@ export async function runTrials(env: Env, now = new Date()) {
     ...start,
     tell(
       'trial-start:',
-      `'Your free trial runs until ' || substr(${ends}, 1, 10)`,
-      `Online payments are open now, so your ${TRIAL_DAYS} free days have started. Everything stays included until then.`,
-      'u.created_at < ?1',
+      `'Your ${TRIAL_DAYS}-day free trial has started'`,
+      `Online payments are open now, so your ${TRIAL_DAYS} free days have started, with everything included. The Billing page shows when they end.`,
+      `u.created_at < ?1 AND ${ends} > ?2`,
     ),
     tell(
       'trial-soon:',
-      `'Your free trial ends on ' || substr(${ends}, 1, 10)`,
-      'Choose a plan to keep your matches, alerts and editing. If you do not, nothing is deleted.',
+      "'Your free trial ends soon'",
+      'The Billing page shows when. Choose a plan to keep your matches, alerts and editing. If you do not, nothing is deleted.',
       `${ends} > ?2 AND ${ends} <= strftime('%Y-%m-%dT%H:%M:%fZ', ?2, '+2 days')`,
     ),
     tell(

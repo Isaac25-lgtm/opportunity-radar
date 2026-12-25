@@ -465,6 +465,7 @@ export function RequireAuth({ children, admin }: { children: ReactNode; admin?: 
 }
 
 export function AppLayout() {
+  const { me } = useAuth();
   // The dashboard is the member's home page: its photo runs edge to edge and it ends with the site footer.
   const home = useLocation().pathname.replace(/\/$/, '') === '/app';
   return (
@@ -474,7 +475,8 @@ export function AppLayout() {
         <AppHeader />
         <TrialBar />
         <main id="main" tabIndex={-1} className={home ? undefined : 'container-page py-6 sm:py-8'}>
-          <Outlet />
+          {/* Another account in the same tab starts every page afresh. */}
+          <Outlet key={me.user?.id} />
         </main>
         {home && <PublicFooter />}
         <Popups />

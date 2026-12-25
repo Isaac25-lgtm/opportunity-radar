@@ -173,6 +173,36 @@ describe('device pop-ups', () => {
     expect(await b.read(s.calls[1].body)).toMatchObject({ title: '80% match: Analyst' });
   });
 
+  it('leaves out kinds switched off and listings closed while the pop-up waited', async () => {
+    const { id } = await withDevice('pop-off@example.test');
+    const at = inMinutes(1).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO opportunities (id, canonical_key, category, title, organization, source_url, status, first_seen_at, last_seen_at, last_checked_at, created_at, updated_at) VALUES ('gone', 'gone', 'job', 'Gone', 'Org', 'https://example.org', 'cancelled', ?1, ?1, ?1, ?1, ?1)",
+    )
+      .bind(at)
+      .run();
+    await notify(id, 'follow_up', 'Follow up: X', at);
+    await notify(id, 'deadline', 'Last day to apply: Gone', at);
+    await env.DB.prepare(
+      "UPDATE notifications SET opportunity_id = 'gone' WHERE user_id = ? AND kind = 'deadline'",
+    )
+      .bind(id)
+      .run();
+    const only = (categories: string) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO notification_prefs (user_id, frequency, categories, updated_at) VALUES (?, 'instant', ?, '')",
+      )
+        .bind(id, categories)
+        .run();
+    await only('["deadline"]');
+    const s = service();
+    await sendPopUps(env, inMinutes(2), 25, s.f);
+    expect(s.calls).toHaveLength(0);
+    await only('["deadline","follow_up"]');
+    await sendPopUps(env, inMinutes(3), 25, s.f);
+    expect(s.calls).toHaveLength(1);
+  });
+
   it('keeps daily matches for the daily alert even when a deadline pops up earlier', async () => {
     const { b, id } = await withDevice('pop-daily@example.test');
     const at = (m: number) => inMinutes(m).toISOString();
@@ -183,9 +213,9 @@ describe('device pop-ups', () => {
       .run();
     await env.DB.prepare('DELETE FROM notification_prefs WHERE user_id = ?').bind(id).run();
     await env.DB.prepare(
-      "INSERT INTO notification_prefs (user_id, frequency, categories, updated_at) VALUES (?, 'daily', '[]', ?)",
+      "INSERT INTO notification_prefs (user_id, frequency, categories, updated_at) VALUES (?, 'daily', ?, ?)",
     )
-      .bind(id, at(0))
+      .bind(id, '["new_match","deadline"]', at(0))
       .run();
     await notify(id, 'deadline', 'Closes today', at(1));
     await notify(id, 'new_match', '90% match: Engineer', at(1));

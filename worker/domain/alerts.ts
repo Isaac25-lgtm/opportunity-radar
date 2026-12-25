@@ -65,12 +65,12 @@ type Plan = { entitlements: Entitlements };
 async function loadPlans(env: Env): Promise<{ byId: Map<string, Plan>; everything: Plan }> {
   const byId = new Map<string, Plan>();
   let everything: Plan = { entitlements: NO_PLAN };
-  const rows = await env.DB.prepare('SELECT id, active, entitlements FROM plans ORDER BY sort').all<any>();
+  const rows = await env.DB.prepare('SELECT id, entitlements FROM plans ORDER BY sort').all<any>();
   for (const p of rows.results) {
     const e = entitlementsSchema.safeParse(parseJson(p.entitlements, {}));
     const plan = { entitlements: e.success ? e.data : NO_PLAN };
     byId.set(p.id, plan);
-    if (p.active) everything = plan;
+    everything = plan;
   }
   return { byId, everything };
 }
@@ -388,13 +388,13 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
   const ts = nowIso(now);
   const rows = (
     await env.DB.prepare(
-      `SELECT d.id, d.attempts, n.title, n.body, n.link, n.kind, n.opportunity_id, u.email, u.status AS user_status, u.timezone, np.quiet_start, np.quiet_end, np.email_enabled, np.categories,
+      `SELECT d.id, d.attempts, n.title, n.body, n.link, n.kind, n.opportunity_id, u.email, u.status AS user_status, ${MEMBER('d.user_id', '?1')} AS member, u.timezone, np.quiet_start, np.quiet_end, np.email_enabled, np.categories,
               o.application_url, o.official_url, o.source_url, o.verification, o.deadline_at, o.status AS opp_status, o.moderation,
               EXISTS (SELECT 1 FROM user_opportunity uo WHERE uo.user_id = d.user_id AND uo.opportunity_id = n.opportunity_id AND uo.state = 'dismissed') AS dismissed
        FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id JOIN users u ON u.id = d.user_id
        LEFT JOIN notification_prefs np ON np.user_id = d.user_id
        LEFT JOIN opportunities o ON o.id = n.opportunity_id
-       WHERE d.status = 'pending' AND d.send_after <= ? ORDER BY d.send_after LIMIT ?`,
+       WHERE d.status = 'pending' AND d.send_after <= ?1 ORDER BY d.send_after LIMIT ?2`,
     )
       .bind(ts, max)
       .all<any>()
@@ -419,6 +419,11 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
     const kind = r.kind === 'digest' ? 'new_match' : r.kind;
     if (r.categories && CHOICES.includes(kind) && !r.categories.includes(kind)) {
       await skip(r.id, 'kind switched off by user');
+      continue;
+    }
+    // The trial or plan ended while the email waited. Billing messages still go.
+    if (!r.member && CHOICES.includes(kind)) {
+      await skip(r.id, 'no trial or plan');
       continue;
     }
     // Never send "apply now" for something that closed while the email waited.

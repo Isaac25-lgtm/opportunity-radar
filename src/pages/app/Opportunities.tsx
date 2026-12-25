@@ -1,5 +1,5 @@
 import { Filter, Radar, Search, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CATEGORIES_BY_PROFILE,
@@ -65,6 +65,8 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
     sort: sp.get('sort') ?? (view === 'all' ? 'newest' : 'match'),
     page: sp.get('page') ?? '1',
   };
+  const shown = useRef('');
+  shown.current = qs(params);
   const [q, setQ] = useState(params.q);
   const [showFilters, setShowFilters] = useState(false);
   const drawer = useDialog(showFilters, () => setShowFilters(false));
@@ -82,6 +84,12 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
     if (k !== 'page') next.delete('page');
     setSp(next);
   };
+  // The page can disappear, for example when its last result was hidden: show the last one there is.
+  const past = !loading && !!data && !data.items.length && data.pages > 0 && data.page > data.pages;
+  useEffect(() => {
+    if (past) set('page', String(data!.pages));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
   const cats = view === 'all' ? OPPORTUNITY_CATEGORIES : CATEGORIES_BY_PROFILE[view];
   const hasProfile = (t: string) => me.profiles?.some((p) => p.type === t);
   const planAllows = (t: ProfileType) => (me.plan?.entitlements.profile_types ?? ['career']).includes(t);
@@ -103,6 +111,10 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
     await api.post(`/opportunities/${o.id}/dismiss`);
     setData((d) => d && { ...d, items: d.items.filter((x) => x.id !== o.id), total: d.total - 1 });
     toast('Hidden from your feed', 'info');
+    // The next result moves up to fill the place.
+    const here = shown.current;
+    const fresh = await api.get<Feed>(`/opportunities${here}`).catch(() => null);
+    if (fresh && here === shown.current) setData(fresh);
   };
 
   const filters = (
@@ -342,7 +354,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
             </Alert>
           )}
           <ErrorAlert error={error} />
-          {loading ? (
+          {loading || past ? (
             <Spinner />
           ) : data && data.items.length ? (
             <div className={cx('space-y-3')}>

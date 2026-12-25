@@ -3,31 +3,30 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, useLocation } from 'react-router-dom';
 import { ASSISTANT_LIMITS, ASSISTANT_NAME, suggestionsFor } from '../../shared/assistant';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { readDraft, saveDraft } from '../lib/drafts';
 import { LogoMark } from './Layout';
 import { cx } from './ui';
 
 type Msg = { role: 'user' | 'assistant'; content: string; error?: boolean };
 
-const STORE = 'or-assistant-chat';
 // Pages where a floating button would cover the work area.
 const HIDDEN = [/^\/app\/cvs\/[^/]+\/(edit|print)$/, /^\/admin(\/|$)/];
 // Pages with a fixed save bar at the bottom: the button sits above it.
 const RAISED = [/^\/app\/profiles\/[^/]+$/, /^\/app\/cvs\/import$/];
 
-const loadChat = (): Msg[] => {
+const parseChat = (text: string): Msg[] => {
   try {
-    const v = JSON.parse(sessionStorage.getItem(STORE) ?? '[]');
+    const v = JSON.parse(text || '[]');
     return Array.isArray(v) ? v.filter((m) => m && typeof m.content === 'string').slice(-30) : [];
   } catch {
     return [];
   }
 };
-const saveChat = (m: Msg[]) => {
-  try {
-    sessionStorage.setItem(STORE, JSON.stringify(m.slice(-30)));
-  } catch {
-    /* private mode: the chat simply is not kept */
-  }
+/** A visitor who signs in keeps the chat they had just started. */
+const loadChat = (user?: string): Msg[] => {
+  const mine = parseChat(readDraft('chat', user));
+  return mine.length || !user ? mine : parseChat(readDraft('chat'));
 };
 
 /** The Opportunity Radar mark on a white disc: clear on the dark button and header and on the light chat. */
@@ -133,11 +132,17 @@ function Typing() {
   );
 }
 
+/** One chat for each person: when the account changes, the chat and any answer under way go with it. */
 export function Assistant() {
+  const { me } = useAuth();
+  return <Chat key={me.user?.id ?? 'guest'} user={me.user?.id} />;
+}
+
+function Chat({ user }: { user?: string }) {
   const { pathname } = useLocation();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Msg[]>(loadChat);
+  const [messages, setMessages] = useState<Msg[]>(() => loadChat(user));
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -158,8 +163,10 @@ export function Assistant() {
   }, []);
 
   useEffect(() => {
-    saveChat(messages.filter((m) => !m.error));
-  }, [messages]);
+    const keep = messages.filter((m) => !m.error).slice(-30);
+    saveDraft('chat', user, keep.length ? JSON.stringify(keep) : '');
+    if (user) saveDraft('chat', undefined, '');
+  }, [messages, user]);
 
   useEffect(() => {
     if (open) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });

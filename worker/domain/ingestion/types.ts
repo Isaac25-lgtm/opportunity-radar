@@ -71,6 +71,8 @@ export type ConnectorResult = {
    * not in the feed is then unchanged, so it stays current until its closing date.
    */
   read_back_to?: string;
+  /** Records the source failed to hand over. Shown to administrators. */
+  unread?: number;
   /** Records the source returned that were deliberately skipped (e.g. contract awards). */
   skipped: number;
 };

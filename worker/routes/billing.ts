@@ -53,12 +53,12 @@ billingRoutes.get('/', async (c) => {
       .all()
   ).results;
   const counts = await c.env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM profiles WHERE user_id = ?1 AND deleted_at IS NULL) AS profiles,
+    `SELECT (SELECT COUNT(*) FROM profiles WHERE user_id = ?1 AND deleted_at IS NULL AND (?2 = '[]' OR type IN (SELECT value FROM json_each(?2)))) AS profiles,
             (SELECT COUNT(*) FROM cvs WHERE user_id = ?1 AND deleted_at IS NULL) AS cvs,
             (SELECT COUNT(*) FROM documents WHERE user_id = ?1 AND deleted_at IS NULL) AS documents,
             (SELECT COUNT(*) FROM applications WHERE user_id = ?1 AND deleted_at IS NULL) AS tracked`,
   )
-    .bind(u.id)
+    .bind(u.id, JSON.stringify(plan.entitlements.profile_types))
     .first<any>();
   // Smaller plans that were paid for earlier and start when the current one ends.
   const later = (

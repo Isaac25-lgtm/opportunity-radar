@@ -1,3 +1,4 @@
+import { clearDrafts } from '../../lib/drafts';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -170,12 +171,17 @@ export default function Settings() {
                 },
                 {
                   value: 'daily',
-                  label: `Daily digest${allowed.includes('daily') ? '' : ''}`,
+                  label: `Daily digest${allowed.includes('daily') ? '' : ' (every plan)'}`,
                 },
                 { value: 'weekly', label: 'Weekly digest' },
                 { value: 'off', label: 'Off' },
               ]}
               error={details.frequency}
+              hint={
+                prefs.frequency !== 'off' && !allowed.includes(prefs.frequency)
+                  ? 'Not in your current plan. Match alerts come weekly instead.'
+                  : undefined
+              }
             />
             <ChipSelect
               label="Alert me about"
@@ -326,6 +332,7 @@ export default function Settings() {
                       '/auth/delete-account',
                       hasPassword ? { password: delPw } : { confirm: delPw },
                     );
+                    clearDrafts();
                     await refresh();
                     nav('/');
                   },

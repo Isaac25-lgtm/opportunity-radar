@@ -1,3 +1,4 @@
+import { clearDrafts } from './drafts';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Entitlements } from '../../shared/entitlements';
 import { ApiError, api } from './api';
@@ -42,7 +43,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
     try {
-      setMe(await api.get<Me>('/auth/me'));
+      const next = await api.get<Me>('/auth/me');
+      if (next.user) clearDrafts(next.user.id);
+      setMe(next);
     } catch {
       setMe({ user: null });
     } finally {
@@ -57,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.post('/auth/signout').catch((e) => {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
     });
+    clearDrafts();
     setMe({ user: null });
   }, []);
   useEffect(() => {

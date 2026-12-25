@@ -235,6 +235,23 @@ describe('academic matching', () => {
     expect(m.missing[0]).toMatch(/nationality/i);
   });
 
+  it('goes by nationality: living in the country is something to confirm, never "you qualify"', () => {
+    const see = (nationality: string, residence_country: string) =>
+      matchProfile(
+        { id: 'a', type: 'academic', data: { ...academic, nationality, residence_country } },
+        scholarship({ eligible_countries: ['Ghana'], degree_levels: ['master'] }),
+        undefined,
+        NOW,
+      );
+    expect(see('Ghana', 'Uganda').eligibility).toBe('eligible');
+    const resident = see('Uganda', 'Ghana');
+    expect(resident.eligibility).toBe('potential');
+    expect(resident.missing[0]).toMatch(/nationality is Uganda: confirm that residents may apply/);
+    expect(resident.reasons.map((r) => r.label)).not.toContain('Eligibility');
+    expect(see('Uganda', 'Kenya').eligibility).toBe('not_eligible');
+    expect(see('', 'Ghana').eligibility).toBe('insufficient');
+  });
+
   it('rejects when GPA is below the stated minimum', () => {
     const m = matchProfile(
       { id: 'a', type: 'academic', data: academic },

@@ -106,4 +106,27 @@ describe('open contracting tenders', () => {
     expect(await read(['2026-12-23T10:00:00Z', '2026-12-03T12:00:00Z'])).toBe('2026-12-03T12:00:00.000Z');
     expect(await read(['2026-12-03T12:00:00Z', '2026-12-23T10:00:00Z'])).toBeUndefined();
   });
+
+  it('does not call a feed fully read when the source failed on some of it', async () => {
+    const read = async (broken: boolean) =>
+      ocdsConnector.fetch(
+        source,
+        { ...config, url: 'https://ocds.example.org/feed?from={from}&page={page}&size={size}', pages: 1 },
+        {
+          env: {} as any,
+          fetcher: (async (url: string) => {
+            const q = new URL(String(url)).searchParams;
+            const [page, size] = [Number(q.get('page')), Number(q.get('size'))];
+            // The second record breaks every page it is on.
+            if (broken && (page - 1) * size < 2) return new Response('no', { status: 500 });
+            return Response.json({ releases: page * size <= 10 ? [release(`${page}-${size}`)] : [] });
+          }) as unknown as typeof fetch,
+          now: new Date('2026-12-24'),
+        },
+      );
+    expect(await read(false)).toMatchObject({ unread: 0, read_back_to: expect.any(String) });
+    const partly = await read(true);
+    expect(partly.unread).toBe(2);
+    expect(partly.read_back_to).toBeUndefined();
+  });
 });

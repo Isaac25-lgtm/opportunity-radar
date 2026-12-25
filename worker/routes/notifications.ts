@@ -160,7 +160,15 @@ notificationRoutes.put('/prefs', async (c) => {
   const u = requireUser(c);
   const input = await body(c, notificationPrefsSchema);
   const plan = await userPlan(c.env, u.id);
-  if (input.frequency !== 'off' && !plan.entitlements.alert_frequencies.includes(input.frequency))
+  // A frequency chosen under a bigger plan may stay (alerts then come weekly); it must not block the other settings.
+  const held = await c.env.DB.prepare('SELECT frequency FROM notification_prefs WHERE user_id = ?')
+    .bind(u.id)
+    .first<{ frequency: string }>();
+  if (
+    input.frequency !== 'off' &&
+    input.frequency !== held?.frequency &&
+    !plan.entitlements.alert_frequencies.includes(input.frequency)
+  )
     throw badRequest(`${input.frequency} alerts are not included in the ${plan.name} plan.`, {
       frequency: 'Not included in your plan',
     });

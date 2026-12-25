@@ -14,6 +14,7 @@ import {
   useToast,
 } from '../../components/ui';
 import { api } from '../../lib/api';
+import { readDraft, saveDraft } from '../../lib/drafts';
 import { useAuth } from '../../lib/auth';
 import { saveDeadline } from '../../lib/calendar';
 import { deadlineLabel, fmtDateTime } from '../../lib/format';
@@ -48,7 +49,6 @@ const BUSINESS = [
   'framework_agreement',
   'business_grant',
 ];
-const DRAFT = 'or-check-draft';
 
 function facts(n: Result['notice'], money: ReturnType<typeof useMoney>): Array<[string, string]> {
   const r = n.requirements;
@@ -83,13 +83,8 @@ export default function Check() {
   const money = useMoney();
   const file = useRef<HTMLInputElement>(null);
   const out = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState(() => {
-    try {
-      return sessionStorage.getItem(DRAFT) ?? '';
-    } catch {
-      return '';
-    }
-  });
+  const user = me.user?.id;
+  const [text, setText] = useState(() => readDraft('notice', user));
   const [link, setLink] = useState('');
   const [category, setCategory] = useState('');
   const [busy, setBusy] = useState<'' | 'reading' | 'checking'>('');
@@ -98,12 +93,17 @@ export default function Check() {
   const [tracked, setTracked] = useState(false);
 
   useEffect(() => {
-    try {
-      sessionStorage.setItem(DRAFT, text.slice(0, 120_000));
-    } catch {
-      /* private mode: the draft is simply not kept */
-    }
-  }, [text]);
+    saveDraft('notice', user, text.slice(0, 120_000));
+  }, [text, user]);
+
+  // A result belongs to the text it was made from. With other text it goes away, also when it is still on its way.
+  const turn = useRef(0);
+  const change = (t: string) => {
+    turn.current++;
+    setText(t);
+    setRes(null);
+    setTracked(false);
+  };
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -119,7 +119,8 @@ export default function Check() {
         throw new Error(
           'We could not find text in this file. It may be a scan: please paste the text instead.',
         );
-      setText(t);
+      change(t);
+      setLink('');
       toast('Text read from your file. Nothing was uploaded.');
     } catch (e) {
       setErr(e);
@@ -132,8 +133,12 @@ export default function Check() {
     setErr(null);
     setBusy('checking');
     setTracked(false);
+    setRes(null);
+    const mine = ++turn.current;
     try {
-      setRes(await api.post<Result>('/check', { text, ...(category ? { category } : {}) }));
+      const r = await api.post<Result>('/check', { text, ...(category ? { category } : {}) });
+      if (mine !== turn.current) return;
+      setRes(r);
       setTimeout(() => out.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       setErr(e);
@@ -171,7 +176,7 @@ export default function Check() {
         <TextArea
           label="The notice"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => change(e.target.value)}
           rows={9}
           placeholder="Paste the whole notice here, including who can apply and the closing date."
         />

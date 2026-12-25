@@ -356,6 +356,9 @@ describe('ingestion pipeline', () => {
     };
     await run(214);
     expect(await checked()).toBe(first); // a gap since the last visit at 207 h
+    reply = { ...reply, read_back_to: new Date(NOW.getTime() + 213 * 3600_000).toISOString() };
+    await run(217);
+    expect(await checked()).toBe(first); // read back past the visit at 214 h, but the gap before it is still unread
     reply = { ...reply, read_back_to: NOW.toISOString() };
     const covered = await run(221);
     expect(await checked()).toBe(covered);

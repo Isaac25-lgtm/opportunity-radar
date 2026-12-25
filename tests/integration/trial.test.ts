@@ -1,6 +1,6 @@
 /** The free trial: everything included, counted from when people can pay, then read-only without a plan. */
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { processMatchAlerts, processReminders } from '../../worker/domain/alerts';
+import { processMatchAlerts, processReminders, sendDeliveries } from '../../worker/domain/alerts';
 import { runTrials } from '../../worker/domain/payments/trials';
 import { setConfig } from '../../worker/lib/store';
 import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
@@ -41,12 +41,11 @@ it('starts to count when payments open, tells people in time, and stops counting
   await runTrials(env, opened);
   const ends = new Date(opened.getTime() + 7 * DAY);
   expect(await plan(c)).toMatchObject({ on_trial: true, trial_ends: ends.toISOString() });
-  const day = ends.toISOString().slice(0, 10);
-  expect(await titles()).toEqual([`Your free trial runs until ${day}`]);
+  expect(await titles()).toEqual(['Your 7-day free trial has started']);
   for (const d of [1, 5.5, 5.6, 7.1, 7.2]) await runTrials(env, new Date(opened.getTime() + d * DAY));
   expect(await titles()).toEqual([
-    `Your free trial runs until ${day}`,
-    `Your free trial ends on ${day}`,
+    'Your 7-day free trial has started',
+    'Your free trial ends soon',
     'Your free trial has ended',
   ]);
   await runTrials({ ...env, PAYMENT_PROVIDER: 'none' } as TestEnv);
@@ -151,4 +150,86 @@ it('sends matches and reminders to people on a trial or a plan only', async () =
     'b deadline',
     'b new_match',
   ]);
+});
+
+/* From the last audit round. */
+
+const pay = async (c: Client, plan_code: string) => {
+  const id = (await c.post('/api/billing/checkout', { plan_code })).json.redirect_url.split('/').pop();
+  await c.post(`/api/billing/mock/${id}`, { outcome: 'completed' });
+  await c.post('/api/billing/verify', { tracking_id: id });
+};
+const prefs = {
+  email_enabled: true,
+  in_app_enabled: true,
+  frequency: 'instant',
+  categories: ['new_match', 'deadline'],
+  min_score: 50,
+  quiet_start: null,
+  quiet_end: null,
+};
+
+it('lets someone on Jobs add a career profile next to one kept from the trial', async () => {
+  const c = await signup(env, 'kept@example.test');
+  expect((await c.put('/api/profiles/academic', { data: { field_of_study: 'Law' } })).status).toBe(201);
+  await endTrial(env, c, 'basic');
+  expect((await c.put('/api/profiles/career', { data: { country: 'Kenya' } })).status).toBe(201);
+  expect((await c.get('/api/billing')).json.usage.profiles).toBe(1);
+  expect((await c.get('/api/profiles')).json.profiles).toHaveLength(2);
+});
+
+it('does not shrink when the biggest plan is taken off sale, and needs a plan to buy', async () => {
+  await runTrials(env);
+  const c = await signup(env, 'promised@example.test');
+  await pay(c, 'elite');
+  await env.DB.prepare("UPDATE plans SET active = 0 WHERE code = 'elite'").run();
+  expect((await plan(c)).entitlements.profile_types).toContain('business');
+  await env.DB.prepare('UPDATE plans SET active = 0').run();
+  await runTrials(env);
+  expect((await c.get('/api/billing/plans')).json.payments.available).toBe(false);
+  expect((await plan(await signup(env, 'nothing-to-buy@example.test'))).trial_ends).toBeNull();
+});
+
+it('holds back match emails that waited until after the end, but not billing messages', async () => {
+  const c = await signup(env, 'waiting@example.test');
+  const id = await endTrial(env, c);
+  for (const kind of ['new_match', 'system']) {
+    await env.DB.prepare(
+      "INSERT INTO notifications (id, user_id, kind, title, body, dedupe_key, created_at) VALUES (?1, ?2, ?1, 'T', 'B', ?1, ?3)",
+    )
+      .bind(kind, id, at(-1).toISOString())
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO notification_deliveries (id, notification_id, user_id, channel, status, send_after, created_at, updated_at) VALUES (?1, ?1, ?2, 'email', 'pending', ?3, ?3, ?3)",
+    )
+      .bind(kind, id, at(-1).toISOString())
+      .run();
+  }
+  await sendDeliveries(env);
+  const rows = (await env.DB.prepare('SELECT id, error FROM notification_deliveries').all<any>()).results;
+  const error = Object.fromEntries(rows.map((r) => [r.id, r.error]));
+  expect(error.new_match).toBe('no trial or plan');
+  expect(error.system).not.toBe('no trial or plan');
+});
+
+it('saves the other alert settings when the chosen frequency is no longer in the plan', async () => {
+  const c = await signup(env, 'settings@example.test');
+  const put = (x: object) => c.put('/api/notifications/prefs', { ...prefs, ...x });
+  expect((await put({})).status).toBe(200);
+  await endTrial(env, c);
+  expect((await put({ email_enabled: false })).status).toBe(200);
+  expect((await c.get('/api/notifications/prefs')).json.prefs.email_enabled).toBe(false);
+  expect((await put({ frequency: 'daily' })).status).toBe(400);
+});
+
+it('does not announce a start to someone whose days are already over', async () => {
+  const c = await signup(env, 'back@example.test');
+  const id = (await c.get('/api/auth/me')).json.user.id;
+  await env.DB.prepare("UPDATE users SET status = 'suspended', created_at = ? WHERE id = ?")
+    .bind(at(-90).toISOString(), id)
+    .run();
+  await runTrials(env);
+  await env.DB.prepare("UPDATE users SET status = 'active' WHERE id = ?").bind(id).run();
+  await runTrials(env, at(15));
+  expect(await titles()).toEqual([]);
 });
