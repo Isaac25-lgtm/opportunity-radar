@@ -85,6 +85,7 @@ class Source:
         self.words = set(tokens(joined))
         self.numbers = {n.replace(",", "") for n in _NUMBER.findall(joined)}
         self.dates = _dates(joined)
+        self.raw = joined
         self.plain = f" {_plain(joined)} "
 
     def contains(self, value: str) -> bool:
@@ -132,7 +133,20 @@ class Source:
         """The country, another name for it or its nationality is in the source ("Kenyan citizens" for Kenya)."""
         n = _plain(name)
         same = next(([c, *a] for c, a in _COUNTRIES.items() if n in {_plain(x) for x in (c, *a)}), [name])
-        return any(f" {_plain(x)} " in self.plain or f" {_plain(x)}s " in self.plain for x in same if _plain(x))
+        names = {_plain(x) for x in same} - {""}
+        text = self.plain
+        # "South Sudan" does not state Sudan: longer names of other countries are taken out first.
+        for c, a in _COUNTRIES.items():
+            for other in (_plain(x) for x in (c, *a)):
+                if other not in names and any(f" {x} " in f" {other} " for x in names):
+                    text = text.replace(f" {other} ", "  ")
+        for x in names:
+            if len(x) <= 3:  # "US" is a country, "contact us" is not
+                if re.search(rf"(?<!\w){'[.]?'.join(x.upper().replace(' ', ''))}(?!\w)", self.raw):
+                    return True
+            elif f" {x} " in text or f" {x}s " in text:
+                return True
+        return False
 
 
 def clean_date(value: str) -> str:

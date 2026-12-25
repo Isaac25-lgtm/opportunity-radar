@@ -302,3 +302,20 @@ def test_requirements_keep_only_countries_and_dates_the_notice_states() -> None:
     assert body["requirements"]["eligible_countries"] == ["Kenya", "Côte d'Ivoire", "East African Community"]
     assert body["requirements"]["deadline"] is None
     assert "eligible_countries:Niger" in body["dropped"]
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "stated"),
+    [
+        ("Contact us for more information", "United States", False),
+        ("Open to US citizens", "United States", True),
+        ("Open to U.S. citizens", "United States", True),
+        ("Open to Americans", "United States", True),
+        ("Nationals of South Sudan", "Sudan", False),
+        ("Nationals of South Sudan and Sudan", "Sudan", True),
+        ("Nationals of South Sudan", "South Sudan", True),
+        ("Applicants from Papua New Guinea", "Guinea", False),
+    ],
+)
+def test_countries_are_matched_as_whole_names(text: str, country: str, stated: bool) -> None:
+    assert Source(text).country_ok(country) is stated

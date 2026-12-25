@@ -8,7 +8,7 @@ import { audit, getConfig } from '../../lib/store';
 import { isPublicHttpUrl } from '../../lib/url';
 import { newId, nowIso, parseJson } from '../../lib/util';
 import { CONNECTOR_TYPES } from '../../domain/ingestion/connectors';
-import { drainTasks, startRun } from '../../domain/ingestion/pipeline';
+import { handOver, drainTasks, startRun } from '../../domain/ingestion/pipeline';
 import { processMatchAlerts } from '../../domain/alerts';
 
 /** Admin: opportunity source registry and ingestion runs. */
@@ -144,6 +144,7 @@ sourceRoutes.put('/sources/:id', async (c) => {
     )
     .run();
   if (!r.meta.changes) throw notFound('Source not found.');
+  if (!s.enabled) await handOver(c.env, c.req.param('id')).run();
   await audit(c.env, admin.id, 'admin.source_updated', 'source', c.req.param('id'), { enabled: s.enabled });
   return c.json({ ok: true });
 });
@@ -155,6 +156,7 @@ sourceRoutes.post('/sources/:id/toggle', async (c) => {
     .bind(enabled ? 1 : 0, nowIso(), c.req.param('id'))
     .run();
   if (!r.meta.changes) throw notFound('Source not found.');
+  if (!enabled) await handOver(c.env, c.req.param('id')).run();
   await audit(
     c.env,
     admin.id,

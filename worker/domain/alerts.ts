@@ -1,4 +1,5 @@
 import { notificationPrefsSchema } from '../../shared/schemas';
+import { toZonedInput } from '../../shared/zoned';
 import type { Env } from '../env';
 import type { ProfileType } from '../../shared/constants';
 import { CATEGORY_LABELS } from '../../shared/constants';
@@ -315,6 +316,7 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
                 (SELECT MAX(d.created_at) FROM notifications d WHERE d.user_id = np.user_id AND d.kind = 'digest') AS last_digest
          FROM notification_prefs np JOIN users u ON u.id = np.user_id
          WHERE np.user_id > ?1 AND u.status = 'active' AND np.email_enabled = 1 AND np.frequency IN ('instant','daily','weekly')
+           AND ${WANTS('new_match')}
            AND NOT EXISTS (SELECT 1 FROM notifications d WHERE d.user_id = np.user_id AND d.kind = 'digest' AND d.created_at > ?2)
            AND EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = np.user_id AND n.kind = 'new_match' AND n.read_at IS NULL AND n.created_at > ?3)
          ORDER BY np.user_id LIMIT ?4`,
@@ -333,7 +335,7 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
       const since = u.last_digest && u.last_digest > week ? u.last_digest : week;
       const items = (
         await env.DB.prepare(
-          `SELECT o.title, o.organization, o.deadline_at, n.title AS headline, n.body, n.link
+          `SELECT o.title, o.organization, o.deadline_at, o.deadline_tz, n.title AS headline, n.body, n.link
            FROM notifications n JOIN opportunities o ON o.id = n.opportunity_id
            LEFT JOIN matches m ON m.user_id = n.user_id AND m.opportunity_id = o.id
            WHERE n.user_id = ?1 AND n.kind = 'new_match' AND n.read_at IS NULL AND n.created_at > ?2
@@ -347,7 +349,9 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
       if (!items.length) continue;
       const base = env.APP_URL ?? '';
       const lines = items.slice(0, DIGEST_ITEMS).map((i) => {
-        const closes = i.deadline_at ? `Closes ${i.deadline_at.slice(0, 10)}` : 'No deadline published';
+        const closes = i.deadline_at
+          ? `Closes ${toZonedInput(i.deadline_at, i.deadline_tz || 'UTC').slice(0, 10)}`
+          : 'No deadline published';
         return `• ${i.headline}\n  ${i.body}\n  ${closes} · ${base}${i.link}`;
       });
       const more = items.length - lines.length;
@@ -414,8 +418,9 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
       await skip(r.id, 'email disabled by user');
       continue;
     }
-    // Changed their mind while the email waited. Billing messages and digests are not on that list.
-    if (r.categories && CHOICES.includes(r.kind) && !r.categories.includes(r.kind)) {
+    // Changed their mind while the email waited. A digest is made of new matches; billing messages always go.
+    const kind = r.kind === 'digest' ? 'new_match' : r.kind;
+    if (r.categories && CHOICES.includes(kind) && !r.categories.includes(kind)) {
       await skip(r.id, 'kind switched off by user');
       continue;
     }

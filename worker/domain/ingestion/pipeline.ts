@@ -1,3 +1,4 @@
+import { toZonedInput } from '../../../shared/zoned';
 import type { Env } from '../../env';
 import { requirementsSchema } from '../../../shared/schemas';
 import { summarize } from '../../lib/sanitize';
@@ -441,37 +442,38 @@ export async function upsertItems(
   }
   // Bulk-touch unchanged records (bounded parameter lists).
   for (let i = 0; i < unchanged.length; i += 80) {
-    const chunk = unchanged.slice(i, i + 80);
-    await env.DB.prepare(
-      `UPDATE source_records SET last_seen_at = ?, last_run_id = ?, missing_count = 0 WHERE source_id = ? AND external_id IN (${chunk.map(() => '?').join(',')})`,
-    )
-      .bind(ts, runId, source.id, ...chunk)
-      .run();
-  }
-  for (let i = 0; i < unchangedOpp.length; i += 90) {
-    const chunk = unchangedOpp.slice(i, i + 90);
-    await env.DB.prepare(
-      `UPDATE opportunities SET last_seen_at = ?, last_checked_at = ?,
-         status = CASE WHEN status = 'status_uncertain' THEN 'open' ELSE status END
-       WHERE id IN (${chunk.map(() => '?').join(',')})`,
-    )
-      .bind(ts, ts, ...chunk)
-      .run();
+    const marks = unchanged.slice(i, i + 80).map(() => '?');
+    // Seen again and open again belong together.
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE source_records SET last_seen_at = ?, last_run_id = ?, missing_count = 0 WHERE source_id = ? AND external_id IN (${marks.join(',')})`,
+      ).bind(ts, runId, source.id, ...unchanged.slice(i, i + 80)),
+      env.DB.prepare(
+        `UPDATE opportunities SET last_seen_at = ?, last_checked_at = ?,
+           status = CASE WHEN status = 'status_uncertain' THEN 'open' ELSE status END
+         WHERE id IN (${marks.join(',')})`,
+      ).bind(ts, ts, ...unchangedOpp.slice(i, i + 80)),
+    ]);
   }
   return stats;
 }
 
-/** "Kampala" and "Kampala, Uganda" can be one place; "Kampala" and "Gulu" cannot. A country alone says nothing. */
+/**
+ * "Kampala" and "Kampala, Uganda" are one place; "Portland" and "South Portland" are not. The town (what stands before
+ * the first comma) has to be the same, and one text may add a district or state. A country alone says nothing.
+ */
 function samePlace(a: string | null, b: string | null, country: string | null) {
-  const words = (s: string | null) =>
-    new Set(
-      norm(s)
-        .split(' ')
-        .filter((w) => w && !norm(country).split(' ').includes(w)),
-    );
-  const [x, y] = [words(a), words(b)];
-  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
-  return [...small].every((w) => big.has(w));
+  const land = norm(country);
+  const parts = (s: string | null) =>
+    (s ?? '')
+      .split(/[,;/|()]/)
+      .map((p) => norm(p))
+      .map((p) => (land && p.endsWith(` ${land}`) ? p.slice(0, -land.length).trim() : p))
+      .filter((p) => p && p !== land);
+  const [x, y] = [parts(a), parts(b)];
+  if (!x.length || !y.length) return true;
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x];
+  return x[0] === y[0] && small.every((p) => big.includes(p));
 }
 
 /** Same organisation, title, country, place and deadline day from another source, with no conflicting reference. */
@@ -526,16 +528,20 @@ async function applyUpdate(
   // equal one when the leader no longer lists it. Anything else only confirms that the listing exists.
   const takesOver = cur.source_id !== sourceId && (newRank > curRank || (newRank === curRank && !cur.led));
   const leads = cur.source_id === sourceId || takesOver;
-  if (takesOver) {
-    set.source_id = sourceId;
-    set.source_url = item.source_url;
-  }
+  if (takesOver) set.source_id = sourceId;
   if (newRank > curRank) {
     set.verification = item.verification;
-    if (item.official_url) set.official_url = item.official_url;
-    if (item.application_url) set.application_url = item.application_url;
     events.push(['verified', { from: cur.verification, to: item.verification }]);
   }
+  // Addresses follow the leading source. A notice that only says it ended may carry a general one, so it does not
+  // replace the addresses of a source that already leads.
+  const over = item.status_hint === 'cancelled' || item.status_hint === 'closed';
+  if (takesOver || (leads && !over))
+    for (const link of ['application_url', 'official_url', 'source_url'] as const)
+      if (item[link] && item[link] !== cur[link]) {
+        set[link] = item[link];
+        if (link !== 'source_url') events.push(['url_changed', { link, from: cur[link], to: item[link] }]);
+      }
   // The end of a tender or grant, from its own source or another at least as good. The notice may hold hardly any
   // text, so only the status is taken from it.
   const ended = item.status_hint === 'cancelled' || item.status_hint === 'closed' ? item.status_hint : null;
@@ -574,11 +580,6 @@ async function applyUpdate(
         news = true;
       }
     }
-    for (const link of ['application_url', 'official_url', 'source_url'] as const)
-      if (item[link] && item[link] !== cur[link]) {
-        set[link] = item[link];
-        if (link !== 'source_url') events.push(['url_changed', { link, from: cur[link], to: item[link] }]);
-      }
     if (cur.status === 'status_uncertain' && !set.status) set.status = 'open';
     if (item.title !== cur.title || item.description !== cur.description) {
       set.title = item.title;
@@ -656,7 +657,14 @@ async function applyUpdate(
     );
   if (set.deadline_at !== undefined)
     stmts.push(
-      ...deadlineChanged(env, oppId, cur.title, cur.deadline_at, set.deadline_at as string | null, ts),
+      ...deadlineChanged(
+        env,
+        oppId,
+        cur.title,
+        { at: cur.deadline_at, tz: cur.deadline_tz },
+        { at: item.deadline_at, tz: item.deadline_tz },
+        ts,
+      ),
     );
   await env.DB.batch(stmts);
   return events.length > 0 || leads;
@@ -675,6 +683,8 @@ function tellFollowers(env: Env, oppId: string, title: string, body: string, key
   ).bind(title, body, `/app/opportunities/${oppId}`, oppId, key, ts);
 }
 
+type ClosingDate = { at: string | null; tz: string | null };
+
 /**
  * A closing date appeared, moved or went away, whether a source or an administrator changed it. Tells people who saved
  * or track the listing, and moves tracker entries that still use the published date.
@@ -683,33 +693,36 @@ export function deadlineChanged(
   env: Env,
   oppId: string,
   title: string,
-  from: string | null,
-  to: string | null,
+  before: ClosingDate,
+  after: ClosingDate,
   ts: string,
 ): D1PreparedStatement[] {
-  if ((from ?? null) === (to ?? null)) return [];
+  const [from, to] = [before.at ?? null, after.at ?? null];
+  if (from === to) return [];
   const t = title.slice(0, 120);
-  const day = (iso: string) => iso.slice(0, 10);
-  const time = (iso: string) => `${iso.slice(11, 16)} UTC`;
+  // The day as the listing page shows it, in the listing's own time zone.
+  const local = (d: ClosingDate) => toZonedInput(d.at, d.tz || 'UTC');
+  const day = (d: ClosingDate) => local(d).slice(0, 10);
+  const time = (d: ClosingDate) => `${local(d).slice(11)} (${d.tz || 'UTC'})`;
   const [head, text] = !to
     ? [
         `Closing date removed: ${t}`,
-        `The source no longer gives a closing date (it was ${day(from!)}). Check the official notice; your tracker keeps the old date.`,
+        `The source no longer gives a closing date (it was ${day(before)}). Check the official notice; your tracker keeps the old date.`,
       ]
     : !from
-      ? [`Closing date announced: ${t}`, `This now closes on ${day(to)}.`]
+      ? [`Closing date announced: ${t}`, `This now closes on ${day(after)}.`]
       : [
           `Deadline ${Date.parse(to) > Date.parse(from) ? 'extended' : 'brought forward'}: ${t}`,
-          day(from) === day(to)
-            ? `The closing time on ${day(to)} moved from ${time(from)} to ${time(to)}.`
-            : `The closing date moved from ${day(from)} to ${day(to)}.`,
+          day(before) === day(after)
+            ? `The closing time on ${day(after)} moved from ${time(before)} to ${time(after)}.`
+            : `The closing date moved from ${day(before)} to ${day(after)}.`,
         ];
   const told = tellFollowers(
     env,
     oppId,
     head,
     text,
-    `deadline-moved:${oppId}:${from ?? ''}>${to ?? ''}:${day(ts)}`,
+    `deadline-moved:${oppId}:${from ?? ''}>${to ?? ''}:${ts.slice(0, 10)}`,
     ts,
   );
   if (!to) return [told];
@@ -732,6 +745,14 @@ export function statusNotice(env: Env, oppId: string, title: string, status: str
     ts,
   );
 }
+
+/** Where this source led a listing that another still carries, that one is read afresh next time and takes over. */
+export const handOver = (env: Env, sourceId: string, missedRuns = 0) =>
+  env.DB.prepare(
+    `UPDATE source_records SET content_hash = '' WHERE missing_count = 0 AND source_id != ?1 AND opportunity_id IN (
+       SELECT sr.opportunity_id FROM source_records sr JOIN opportunities o ON o.id = sr.opportunity_id
+       WHERE sr.source_id = ?1 AND o.source_id = ?1 AND sr.missing_count >= ?2)`,
+  ).bind(sourceId, missedRuns);
 
 /** Records not seen in a complete listing for N consecutive runs become "status uncertain" (never closed on one miss). */
 export async function markMissing(env: Env, sourceId: string, runId: string, now = new Date()) {
@@ -758,12 +779,7 @@ export async function markMissing(env: Env, sourceId: string, runId: string, now
        WHERE status = 'open' AND id IN (SELECT opportunity_id FROM source_records WHERE source_id = ? AND missing_count >= ?)
        AND NOT EXISTS (SELECT 1 FROM source_records s2 WHERE s2.opportunity_id = opportunities.id AND s2.missing_count = 0)`,
     ).bind(ts, sourceId, threshold),
-    // Where this source led a listing that another still carries, that one is read afresh and takes over.
-    env.DB.prepare(
-      `UPDATE source_records SET content_hash = '' WHERE missing_count = 0 AND source_id != ?1 AND opportunity_id IN (
-         SELECT sr.opportunity_id FROM source_records sr JOIN opportunities o ON o.id = sr.opportunity_id
-         WHERE sr.source_id = ?1 AND o.source_id = ?1 AND sr.missing_count >= ?2)`,
-    ).bind(sourceId, threshold),
+    handOver(env, sourceId, threshold),
   ]);
 }
 

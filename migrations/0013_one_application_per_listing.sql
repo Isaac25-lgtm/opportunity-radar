@@ -1,4 +1,9 @@
 -- One active tracker entry per person and listing, also after an administrator merges two listings.
+-- Older duplicates stay in the tracker with everything written in them, no longer tied to the listing.
+UPDATE applications SET opportunity_id = NULL
+  WHERE opportunity_id IS NOT NULL AND deleted_at IS NULL AND EXISTS (
+    SELECT 1 FROM applications b WHERE b.user_id = applications.user_id AND b.opportunity_id = applications.opportunity_id
+      AND b.deleted_at IS NULL AND (b.updated_at > applications.updated_at OR (b.updated_at = applications.updated_at AND b.id > applications.id)));
 CREATE UNIQUE INDEX idx_applications_one_per_listing ON applications (user_id, opportunity_id)
   WHERE opportunity_id IS NOT NULL AND deleted_at IS NULL;
 

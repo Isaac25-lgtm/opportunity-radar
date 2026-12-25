@@ -271,7 +271,14 @@ opportunityAdminRoutes.put('/opportunities/:id', async (c) => {
       cur.id,
     ),
     ...events,
-    ...deadlineChanged(c.env, cur.id, input.title, cur.deadline_at, deadline, ts),
+    ...deadlineChanged(
+      c.env,
+      cur.id,
+      input.title,
+      { at: cur.deadline_at, tz: cur.deadline_tz },
+      { at: deadline, tz: input.deadline_tz || null },
+      ts,
+    ),
     ...(cur.status !== input.status && (input.status === 'cancelled' || input.status === 'closed')
       ? [statusNotice(c.env, cur.id, input.title, input.status, ts)]
       : []),
@@ -399,15 +406,24 @@ opportunityAdminRoutes.post('/opportunities/:id/merge', async (c) => {
   const from = c.req.param('id');
   if (from === into) throw badRequest('Choose a different opportunity.');
   const find = (id: string) =>
-    c.env.DB.prepare('SELECT id, title, deadline_at FROM opportunities WHERE id = ?')
+    c.env.DB.prepare('SELECT id, title, deadline_at, deadline_tz FROM opportunities WHERE id = ?')
       .bind(id)
-      .first<{ id: string; title: string; deadline_at: string | null }>();
+      .first<{ id: string; title: string; deadline_at: string | null; deadline_tz: string | null }>();
   const [a, b] = [await find(from), await find(into)];
   if (!a || !b) throw notFound('Opportunity not found.');
   const ts = nowIso();
   await c.env.DB.batch([
     // Tracker entries move to the date of the listing that stays, unless the person chose their own.
-    ...(b.deadline_at ? deadlineChanged(c.env, from, b.title, a.deadline_at, b.deadline_at, ts) : []),
+    ...(b.deadline_at
+      ? deadlineChanged(
+          c.env,
+          from,
+          b.title,
+          { at: a.deadline_at, tz: a.deadline_tz },
+          { at: b.deadline_at, tz: b.deadline_tz },
+          ts,
+        )
+      : []),
     ...(await joinEntries(c.env, from, into, ts)),
     c.env.DB.prepare('UPDATE source_records SET opportunity_id = ? WHERE opportunity_id = ?').bind(
       into,

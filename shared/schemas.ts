@@ -312,9 +312,10 @@ export const applicationInputSchema = z.object({
   applied_at: z.string().max(40).nullable().optional().default(null),
   follow_up_at: z.string().max(40).nullable().optional().default(null),
   deadline_at: z.string().max(40).nullable().optional().default(null),
-  notes: optStr(5000),
+  // Room for two entries joined by an administrator's merge.
+  notes: optStr(12000),
   cv_id: z.string().max(60).nullable().optional().default(null),
-  document_ids: z.array(z.string().max(60)).max(20).default([]),
+  document_ids: z.array(z.string().max(60)).max(50).default([]),
 });
 
 /* ---------------- Notification preferences ---------------- */

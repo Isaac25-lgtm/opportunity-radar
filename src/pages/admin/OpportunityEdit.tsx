@@ -163,7 +163,8 @@ export default function OpportunityEdit() {
   const [req, setReq] = useState<any>({ applicant_type: 'unknown', funding: 'unknown' });
   /** The date as stored: sent back as it is unless the date or the zone was edited. */
   const [stored, setStored] = useState<{ iso: string; local: string; tz: string } | null>(null);
-  const [checked, setChecked] = useState(!id);
+  const [checked, setChecked] = useState(false);
+  const [before, setBefore] = useState(false);
   const [events, setEvents] = useState<any[]>([]);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -188,7 +189,7 @@ export default function OpportunityEdit() {
             local: toZonedInput(x.deadline_at, zone(x.deadline_tz)),
             tz: x.deadline_tz ?? '',
           });
-        setChecked(x.requirements_source === 'admin' && !x.meta?.review_needed);
+        setBefore(x.requirements_source === 'admin' && !x.meta?.review_needed);
         setReq(x.requirements ?? {});
         setEvents(r.events);
       })
@@ -232,6 +233,8 @@ export default function OpportunityEdit() {
     try {
       if (id) {
         await api.put(`/admin/opportunities/${id}`, payload);
+        if (checked) setBefore(true);
+        setChecked(false);
         setStored(deadline ? { iso: deadline, local: o.deadline_at, tz } : null);
       } else {
         const r = await api.post('/admin/opportunities', payload);
@@ -356,7 +359,11 @@ export default function OpportunityEdit() {
             checked={checked}
             onChange={setChecked}
             label="I compared these requirements with the official notice"
-            description="Only then do we tell people that they qualify. Leave it off when you only correct the text or the links."
+            description={
+              before
+                ? 'They were checked before, and that stands until the text or the place changes. Tick it again after comparing them with the notice as it is now.'
+                : 'Only then do we tell people that they qualify. Leave it off when you only correct the text or the links.'
+            }
           />
           {details.requirements_checked && (
             <p className="mt-2 text-sm text-bad-700" role="alert">

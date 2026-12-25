@@ -1,6 +1,7 @@
 /** Defects found by an independent audit: one source leads a listing, followers hear every change, edits stay honest. */
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sendDeliveries, queueNoticeEmails } from '../../worker/domain/alerts';
+import { processDigests, sendDeliveries, queueNoticeEmails } from '../../worker/domain/alerts';
 import { markMissing, upsertItems } from '../../worker/domain/ingestion/pipeline';
 import type { NormalizedItem, SourceRow } from '../../worker/domain/ingestion/types';
 import { reserveSpend, returnAiRequest, settleSpend, takeAiRequest } from '../../worker/lib/aiBudget';
@@ -130,6 +131,26 @@ describe('one source leads each listing', () => {
     expect((await opps()).map((o) => o.location).sort()).toEqual(['Kisumu', 'Nairobi']);
   });
 
+  it('hands over when the leading source is switched off', async () => {
+    const admin = await signup(env, 'admin@example.test');
+    const lead = (await source(0)).id;
+    await env.DB.prepare('UPDATE sources SET enabled = 1 WHERE id = ?').bind(lead).run();
+    await put(0, item());
+    const second = elsewhere({ description: 'Second text.' });
+    await put(1, second);
+    expect((await opps())[0].source_id).toBe(lead);
+    await admin.post(`/api/admin/sources/${lead}/toggle`, { enabled: false });
+    await put(1, { ...second, status_hint: 'closed' });
+    // Even a notice that it ended brings its own address.
+    expect((await opps())[0]).toMatchObject({ status: 'closed', official_url: second.official_url });
+  });
+
+  it('does not take South Portland for Portland', async () => {
+    await put(0, item({ location: 'Portland, ME' }));
+    await put(1, elsewhere({ location: 'South Portland, ME' }));
+    expect(await opps()).toHaveLength(2);
+  });
+
   it('records what a source said only together with its effect', async () => {
     await put(0, item());
     const batch = env.DB.batch.bind(env.DB);
@@ -172,6 +193,38 @@ describe('people who follow a listing', () => {
       'Closing date removed',
       'Deadline extended',
     ]);
+  });
+
+  it('read the closing day of the listing, not of UTC', async () => {
+    await put(0, item({ deadline_at: null }));
+    const c = await follow('zone@example.test', (await opps())[0].id);
+    await put(0, item({ deadline_at: '2027-03-02T04:59:00.000Z', deadline_tz: 'America/New_York' }));
+    expect((await told(await idOf(c)))[0].body).toBe('This now closes on 2027-03-01.');
+  });
+
+  it('get no digest of matches after switching matches off', async () => {
+    await put(0, item());
+    const c = await signup(env, 'digest@example.test');
+    const uid = await idOf(c);
+    const prefs = (await c.get('/api/notifications/prefs')).json.prefs;
+    // Free accounts get their digest on Mondays.
+    const monday = new Date(new Date().setUTCHours(23));
+    while (monday.getUTCDay() !== 1) monday.setUTCDate(monday.getUTCDate() + 1);
+    const digests = async () => {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, opportunity_id, dedupe_key, created_at) VALUES ('m1', ?, 'new_match', 'New', 'b', ?, 'm1', ?)",
+      )
+        .bind(uid, (await opps())[0].id, monday.toISOString().replace('T23', 'T20'))
+        .run();
+      await processDigests(env, monday);
+      return rows("SELECT 1 FROM notifications WHERE kind = 'digest'");
+    };
+    await env.DB.prepare("UPDATE users SET timezone = 'UTC' WHERE id = ?").bind(uid).run();
+    const only = { ...prefs, categories: ['deadline'] };
+    expect((await c.put('/api/notifications/prefs', only)).status).toBe(200);
+    expect(await digests()).toHaveLength(0);
+    await c.put('/api/notifications/prefs', { ...prefs, categories: ['new_match'] });
+    expect(await digests()).toHaveLength(1);
   });
 
   it('are told only what they asked for, on every channel', async () => {
@@ -381,6 +434,26 @@ describe('accounts', () => {
       currency: null,
     });
   });
+});
+
+it('the unique index is created over older duplicates without losing an entry', async () => {
+  const c = await signup(env, 'dupes@example.test');
+  await put(0, item());
+  const id = (await opps())[0].id;
+  const uid = await idOf(c);
+  await env.DB.prepare('DROP INDEX idx_applications_one_per_listing').run();
+  for (const n of [1, 2])
+    await env.DB.prepare(
+      "INSERT INTO applications (id, user_id, opportunity_id, kind, title, status, notes, created_at, updated_at) VALUES (?1, ?2, ?3, 'application', 'T', 'interested', ?1, '2026', '2026')",
+    )
+      .bind(`a${n}`, uid, id)
+      .run();
+  const sql = readFileSync('migrations/0013_one_application_per_listing.sql', 'utf8').replace(/^--.*$/gm, '');
+  for (const s of sql.split(/;\s*\n/).slice(0, 2)) await env.DB.prepare(s).run();
+  expect(await rows('SELECT id, opportunity_id, notes FROM applications ORDER BY id')).toEqual([
+    { id: 'a1', opportunity_id: null, notes: 'a1' },
+    { id: 'a2', opportunity_id: id, notes: 'a2' },
+  ]);
 });
 
 it('AI money and allowances are settled in the month they were taken from', async () => {
