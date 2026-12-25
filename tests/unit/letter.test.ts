@@ -123,6 +123,24 @@ describe('letters: only the person’s own facts', () => {
     expect(facts).toContain('Studied 2015-2021');
     expect(facts).toContain('2021-01');
   });
+  it('removes contact details written inside the text, and leaves ordinary words alone', () => {
+    const text =
+      'Find me at www.sophia-writes.com or sophia.dev/work. Home: 12 Oak Street, Leeds. Post: P.O. Box 7062. MARTIN SOPHIA led it; Sophia Martin wrote it. ' +
+      'Used ASP.NET, Node.js and Vue.js on 20 Rural Road projects in 2019. M.Ed in 2010 with the team.We grew.';
+    const own = { ...cv, personal: { ...cv.personal, fullName: 'Sophia Martin' }, summary: text };
+    const facts = factsForLetter({
+      ...own,
+      experience: [{ ...cv.experience[0], employer: 'Booking.com' }],
+    });
+    expect(facts).not.toMatch(/sophia|martin|oak street|7062/i);
+    for (const kept of [
+      'ASP.NET, Node.js and Vue.js',
+      '20 Rural Road projects in 2019',
+      'Booking.com',
+      'Leeds',
+    ])
+      expect(facts).toContain(kept);
+  });
   it('drops sentences with figures that are in neither the CV nor the notice', () => {
     expect(
       keepProven(

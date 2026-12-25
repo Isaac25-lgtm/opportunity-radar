@@ -8,7 +8,8 @@ import { DEFAULT_ASSISTANT_MODEL } from './assistant';
 
 /**
  * The body of a letter, written by AI from the person's own CV facts. The heading, greeting and sign-off are
- * added by us, so the name, email, phone, address, links and referees never leave the server.
+ * added by us: the name, contact details and referees are left out, and what looks like contact details inside the
+ * text is removed. Text can hold more than we recognise, and the Privacy page says so.
  */
 export type LetterTarget = { role: string; organization: string; notice: string; kind: LetterKind };
 
@@ -26,6 +27,21 @@ Return JSON: {"paragraphs": ["...", "..."]}`;
 const reply = z.object({ paragraphs: z.array(z.string().trim().min(1).max(2500)).min(2).max(8) });
 
 const CONTACT = /[\w.+-]+@[\w-]+\.[\w.-]+|(?:https?:\/\/|www\.)\S+|\+?\d[\d ()-]{7,}\d/g;
+const SITE =
+  '(?:com|org|net|info|io|dev|me|app|co|page|site|online|blog|tech|ai|edu|gov|COM|ORG|NET|(?!(?:js|ts|cs|rb|py|vb|md)\\b)[a-z]{2})';
+/**
+ * Web addresses written without http. "ASP.NET", "Node.js" and "M.Ed" are not addresses, and neither is a missing
+ * space after a full stop ("the team.We built").
+ */
+const BARE_LINK = new RegExp(
+  `(?<![\\w@.-])(?!(?:ASP|Asp|asp|ADO|ado|VB|vb)\\.)(?:[A-Za-z0-9-]+\\.)*[A-Za-z0-9-]{3,}\\.${SITE}(?:/\\S*|(?![\\w.-]*\\w))`,
+  'g',
+);
+/** "12 Oak Street", "Plot 5, Kira Road", "P.O. Box 123": only where the address ends, so "20 Rural Road projects" stays. */
+const STREET =
+  /(?:\b(?:plot|flat|apartment|apt|house|unit|suite|no\.?)\s*)?\b\d{1,5}[a-z]?,?\s+(?:[A-Z][\w'’-]*\s+){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Close|Way|Boulevard|Blvd|Crescent|Court|Square|Terrace|Highway)\b\.?(?=\s*(?:[,.;:)\n]|$))|\bP\.?\s?O\.?\s?Box\s+\d+/g;
+/** Names of employers, schools and the like can be web addresses ("Booking.com"). */
+const NAMES = new Set(['employer', 'institution', 'issuer', 'venue', 'name', 'title', 'degree']);
 /** A long run of digits is a phone number; "2015-2021" or "1 365 000" is not. */
 const isContact = (m: string) => !/^[\d ()-]+$/.test(m) || m.replace(/\D/g, '').length >= 9;
 
@@ -49,11 +65,23 @@ export function factsForLetter(cv: CvData): string {
     drop.has(k) || v === '' || (Array.isArray(v) && !v.length)
       ? undefined
       : typeof v === 'string'
-        ? v.replace(CONTACT, (m) => (isContact(m) ? '' : m))
+        ? (NAMES.has(k) ? v : v.replace(BARE_LINK, '').replace(STREET, '')).replace(CONTACT, (m) =>
+            isContact(m) ? '' : m,
+          )
         : v,
   );
-  const name = cv.personal.fullName.trim();
-  return name ? json.replaceAll(name, 'the applicant') : json;
+  const words = cv.personal.fullName.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return json;
+  const last = words.at(-1)!;
+  const forms = [
+    words.join(' '),
+    ...(words.length > 1 ? [`${words[0]} ${last}`, `${last} ${words[0]}`, `${last}, ${words[0]}`] : []),
+  ];
+  const escaped = forms.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return json.replace(
+    new RegExp(`(?<![\\p{L}\\d])(?:${escaped.join('|')})(?![\\p{L}\\d])`, 'giu'),
+    'the applicant',
+  );
 }
 
 const numbers = (s: string) =>
@@ -92,7 +120,8 @@ ${facts.replaceAll('</cv>', '')}
 ${notice.replaceAll('</notice>', '') || 'No notice text was given.'}
 </notice>`;
   const reserve = costOf(estimateTokens(user.length + PROMPT.length), 1500);
-  if (!(await reserveSpend(env, 'letter', reserve))) return null;
+  const month = await reserveSpend(env, 'letter', reserve);
+  if (!month) return null;
   let spent = 0;
   try {
     const res = await fetcher(
@@ -125,6 +154,6 @@ ${notice.replaceAll('</notice>', '') || 'No notice text was given.'}
     log('warn', 'letter.ai_failed', { error: String((e as Error).message ?? e).slice(0, 120) });
     return null;
   } finally {
-    await settleSpend(env, 'letter', reserve, spent);
+    await settleSpend(env, month, 'letter', reserve, spent);
   }
 }

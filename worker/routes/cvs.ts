@@ -176,9 +176,10 @@ cvRoutes.post('/parse', async (c) => {
   const ai = aiProvider(c.env);
   if (!ai.enabled) return c.json(await ai.extractCv(text));
   // AI reading counts against the plan; without any left, the built-in reader does the work.
-  if (!(await takeAiRequest(c.env, u.id, await userPlan(c.env, u.id)))) return c.json(parseCvText(text));
+  const taken = await takeAiRequest(c.env, u.id, await userPlan(c.env, u.id));
+  if (!taken) return c.json(parseCvText(text));
   const result = await ai.extractCv(text);
-  if (result.method !== 'ai') await returnAiRequest(c.env, u.id);
+  if (result.method !== 'ai') await returnAiRequest(c.env, u.id, taken);
   return c.json(result);
 });
 
@@ -421,7 +422,8 @@ coverLetterRoutes.post('/draft', async (c) => {
   const python = aiProvider(c.env);
   if (input.use_ai && (python.enabled || c.env.DEEPSEEK_API_KEY)) {
     await rateLimit(c, 'cover-letter-ai', 20, 3600, u.id);
-    if (await takeAiRequest(c.env, u.id, plan)) {
+    const taken = await takeAiRequest(c.env, u.id, plan);
+    if (taken) {
       if (python.enabled) text = await python.coverLetter(cv, opp);
       else {
         const paragraphs = await writeLetter(c.env, cv, {
@@ -432,7 +434,7 @@ coverLetterRoutes.post('/draft', async (c) => {
         });
         text = paragraphs && letterAround(cv, opp, to, paragraphs);
       }
-      if (!text) await returnAiRequest(c.env, u.id);
+      if (!text) await returnAiRequest(c.env, u.id, taken);
     }
   }
   const method = text ? 'ai' : 'basic';

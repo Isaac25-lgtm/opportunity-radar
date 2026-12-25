@@ -1,3 +1,4 @@
+import { notificationPrefsSchema } from '../../shared/schemas';
 import type { Env } from '../env';
 import type { ProfileType } from '../../shared/constants';
 import { CATEGORY_LABELS } from '../../shared/constants';
@@ -9,7 +10,7 @@ import {
   type Entitlements,
 } from '../../shared/entitlements';
 import { emailProvider } from '../lib/providers';
-import { defaultMinScore, getConfig, getWeights, setConfig } from '../lib/store';
+import { WANTS, defaultMinScore, getConfig, getWeights, setConfig } from '../lib/store';
 import { addMinutes, log, newId, nowIso, parseJson } from '../lib/util';
 import { isRecommendable, matchProfile, profileAccepts } from './matching';
 import { toMatchOpportunity, toProfileRecord } from './feed';
@@ -221,7 +222,6 @@ const WINDOWS = [
 ];
 /** Applications that still need sending. */
 const UNSENT = "('interested','preparing')";
-const WANTS = (kind: string) => `(np.categories IS NULL OR np.categories LIKE '%${kind}%')`;
 
 /**
  * Deadline reminders for saved and tracked opportunities, and follow-up reminders. Safe to run on every
@@ -282,7 +282,7 @@ export async function queueNoticeEmails(env: Env, now = new Date()) {
      FROM notifications n JOIN users u ON u.id = n.user_id
      LEFT JOIN notification_prefs np ON np.user_id = n.user_id
      WHERE n.kind IN ('deadline','follow_up','status_change') AND n.created_at > ?2 AND n.read_at IS NULL
-       AND u.status = 'active' AND COALESCE(np.email_enabled, 1) = 1 AND COALESCE(np.frequency, 'weekly') != 'off'
+       AND u.status = 'active' AND COALESCE(np.email_enabled, 1) = 1
        AND NOT EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.notification_id = n.id)
      LIMIT 500`,
   )
@@ -378,13 +378,16 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
 
 /* ======================= Delivery ======================= */
 
+/** The kinds of notice people can switch off one by one. */
+const CHOICES: string[] = notificationPrefsSchema.shape.categories.element.options;
+
 /** Email delivery with quiet hours, retries and recorded provider errors. Notifications are never lost. */
 export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
   const provider = emailProvider(env);
   const ts = nowIso(now);
   const rows = (
     await env.DB.prepare(
-      `SELECT d.id, d.attempts, n.title, n.body, n.link, n.kind, n.opportunity_id, u.email, u.status AS user_status, u.timezone, np.quiet_start, np.quiet_end, np.email_enabled,
+      `SELECT d.id, d.attempts, n.title, n.body, n.link, n.kind, n.opportunity_id, u.email, u.status AS user_status, u.timezone, np.quiet_start, np.quiet_end, np.email_enabled, np.categories,
               o.application_url, o.official_url, o.source_url, o.verification, o.deadline_at, o.status AS opp_status, o.moderation,
               EXISTS (SELECT 1 FROM user_opportunity uo WHERE uo.user_id = d.user_id AND uo.opportunity_id = n.opportunity_id AND uo.state = 'dismissed') AS dismissed
        FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id JOIN users u ON u.id = d.user_id
@@ -409,6 +412,11 @@ export async function sendDeliveries(env: Env, now = new Date(), max = 50) {
     }
     if (r.email_enabled === 0) {
       await skip(r.id, 'email disabled by user');
+      continue;
+    }
+    // Changed their mind while the email waited. Billing messages and digests are not on that list.
+    if (r.categories && CHOICES.includes(r.kind) && !r.categories.includes(r.kind)) {
+      await skip(r.id, 'kind switched off by user');
       continue;
     }
     // Never send "apply now" for something that closed while the email waited.

@@ -11,7 +11,7 @@ export function UseAi({ checked, onChange }: { checked: boolean; onChange: (v: b
       checked={checked}
       onChange={onChange}
       label="Write it with AI"
-      description="Sends the work, education and skills in this CV, and the notice, to our AI provider DeepSeek. Your name, email, phone, address and referees are not sent. Leave it off for a simple draft made here."
+      description="Sends the work, education and skills in this CV, and the notice, to our AI provider DeepSeek. Your name, contact details and referees are left out. Personal details written inside your CV text may not all be recognised. Leave it off for a simple draft made here."
     />
   );
 }

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.config import Settings
+from app.grounding import Source
 from app.llm import LlmError
 from app.schemas import CvExtractOut, RequirementsOut, strict_schema
 
@@ -276,3 +277,28 @@ def test_output_schemas_are_strict_everywhere() -> None:
 
     check(strict_schema(CvExtractOut))
     check(strict_schema(RequirementsOut))
+
+
+def test_dates_are_only_as_precise_as_the_source() -> None:
+    src = Source("Worked March to June 2019. Joined 05/2021. Closes 15 January 2027. Founded 2010. Due 03/04/2026.")
+    for good in ("2019", "2019-03", "2019-06", "2021-05", "2027-01", "2027-01-15", "2010", "2026-04-03", "2026-03-04"):
+        assert src.date_ok(good), good
+    for bad in ("2010-07", "2019-09", "2027-01-16", "2027-02", "2011", "2021-05-01", "2026-05-03"):
+        assert not src.date_ok(bad), bad
+
+
+def test_parse_keeps_the_year_when_the_month_is_invented() -> None:
+    answer = cv_answer()
+    answer["experience"][0]["start"] = "2021-07"
+    c, _ = client_with(answer)
+    body = c.post("/v1/cv/parse", json={"text": CV_TEXT}, headers=AUTH).json()
+    assert body["data"]["experience"][0]["start"] == "2021"
+
+
+def test_requirements_keep_only_countries_and_dates_the_notice_states() -> None:
+    notice = "Open to Kenyan and Ivorian citizens and nationals of the East African Community. Closes 15 January 2027."
+    c, _ = client_with(req_answer(eligible_countries=["Kenya", "Côte d'Ivoire", "East African Community", "Niger"], deadline="2027-01-16"))
+    body = c.post("/v1/requirements/extract", json={"title": "Grant", "description": notice}, headers=AUTH).json()
+    assert body["requirements"]["eligible_countries"] == ["Kenya", "Côte d'Ivoire", "East African Community"]
+    assert body["requirements"]["deadline"] is None
+    assert "eligible_countries:Niger" in body["dropped"]

@@ -316,7 +316,7 @@ export const UNVERIFIED_NOTE =
   'We read this notice automatically, so requirements may be missing. Check the official notice before you apply.';
 
 const requirementsChecked = (o: MatchOpportunity) =>
-  o.requirements_source === 'admin' || o.requirements_source === 'structured';
+  (o.requirements_source === 'admin' && !o.meta?.review_needed) || o.requirements_source === 'structured';
 
 /** Announced but not accepting applications yet. */
 export const isUpcoming = (meta: Record<string, any> | null | undefined) =>

@@ -36,9 +36,9 @@ checkRoutes.post('/', async (c) => {
     }),
   );
   const plan = await userPlan(c.env, u.id);
-  const ai = !!c.env.DEEPSEEK_API_KEY && (await takeAiRequest(c.env, u.id, plan));
-  const notice = await readNotice(c.env, input.text, input, ai);
-  if (ai && notice.method !== 'ai') await returnAiRequest(c.env, u.id);
+  const ai = c.env.DEEPSEEK_API_KEY ? await takeAiRequest(c.env, u.id, plan) : null;
+  const notice = await readNotice(c.env, input.text, input, !!ai);
+  if (ai && notice.method !== 'ai') await returnAiRequest(c.env, u.id, ai);
 
   const opp: MatchOpportunity = {
     id: 'check',

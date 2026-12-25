@@ -1,7 +1,7 @@
 import type { Env } from '../../env';
 import { requirementsSchema } from '../../../shared/schemas';
 import { summarize } from '../../lib/sanitize';
-import { getConfig } from '../../lib/store';
+import { getConfig, WANTS } from '../../lib/store';
 import { FetchError } from '../../lib/url';
 import { addMinutes, log, newId, nowIso, parseJson } from '../../lib/util';
 import { norm } from '../matching/common';
@@ -339,15 +339,13 @@ export async function upsertItems(
       continue;
     }
     if (rec) {
-      if (await applyUpdate(env, rec.opportunity_id, item, hash, now)) {
+      const record = env.DB.prepare(
+        'UPDATE source_records SET content_hash = ?, url = ?, last_seen_at = ?, last_run_id = ?, missing_count = 0 WHERE source_id = ? AND external_id = ?',
+      ).bind(hash, item.source_url, ts, runId, source.id, item.external_id);
+      if (await applyUpdate(env, rec.opportunity_id, source.id, item, hash, now, record)) {
         stats.updated++;
         stats.changedIds.push(rec.opportunity_id);
       }
-      await env.DB.prepare(
-        'UPDATE source_records SET content_hash = ?, url = ?, last_seen_at = ?, last_run_id = ?, missing_count = 0 WHERE source_id = ? AND external_id = ?',
-      )
-        .bind(hash, item.source_url, ts, runId, source.id, item.external_id)
-        .run();
       continue;
     }
     // A notice first seen after its published deadline has no value to users: record nothing.
@@ -366,13 +364,11 @@ export async function upsertItems(
       continue;
     }
     if (oppId) {
-      await env.DB.prepare(
+      const record = env.DB.prepare(
         `INSERT INTO source_records (id, source_id, external_id, opportunity_id, url, content_hash, first_seen_at, last_seen_at, last_run_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(newId('srec'), source.id, item.external_id, oppId, item.source_url, hash, ts, ts, runId)
-        .run();
-      if (await applyUpdate(env, oppId, item, hash, now, { mergeOnly: true })) stats.updated++;
+      ).bind(newId('srec'), source.id, item.external_id, oppId, item.source_url, hash, ts, ts, runId);
+      if (await applyUpdate(env, oppId, source.id, item, hash, now, record)) stats.updated++;
       continue;
     }
     if (stats.created >= MAX_NEW_PER_RUN) {
@@ -411,7 +407,7 @@ export async function upsertItems(
         item.deadline_note,
         'open',
         item.verification,
-        JSON.stringify(item.meta),
+        JSON.stringify({ ...item.meta, source_version: item.version ?? undefined }),
         JSON.stringify(req),
         item.requirements_source,
         hash,
@@ -465,11 +461,25 @@ export async function upsertItems(
   return stats;
 }
 
-/** Same organisation, title, country and deadline day from another source, with no conflicting reference. */
+/** "Kampala" and "Kampala, Uganda" can be one place; "Kampala" and "Gulu" cannot. A country alone says nothing. */
+function samePlace(a: string | null, b: string | null, country: string | null) {
+  const words = (s: string | null) =>
+    new Set(
+      norm(s)
+        .split(' ')
+        .filter((w) => w && !norm(country).split(' ').includes(w)),
+    );
+  const [x, y] = [words(a), words(b)];
+  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+  return [...small].every((w) => big.has(w));
+}
+
+/** Same organisation, title, country, place and deadline day from another source, with no conflicting reference. */
 function findTwin(twins: Map<string, any[]>, item: NormalizedItem): string | undefined {
   return (twins.get(`${item.organization.toLowerCase()}|${item.title.toLowerCase()}`) ?? []).find(
     (r) =>
       norm(r.country) === norm(item.country) &&
+      samePlace(r.location, item.location, item.country) &&
       (r.deadline_at ?? '').slice(0, 10) === (item.deadline_at ?? '').slice(0, 10) &&
       !(r.reference_no && item.reference_no && norm(r.reference_no) !== norm(item.reference_no)),
   )?.id;
@@ -478,14 +488,31 @@ function findTwin(twins: Map<string, any[]>, item: NormalizedItem): string | und
 async function applyUpdate(
   env: Env,
   oppId: string,
+  sourceId: string,
   item: NormalizedItem,
   hash: string,
   now: Date,
-  opts: { mergeOnly?: boolean } = {},
+  /** What this source said, written together with its effect so that neither can exist without the other. */
+  record: D1PreparedStatement,
 ): Promise<boolean> {
-  const cur = await env.DB.prepare('SELECT * FROM opportunities WHERE id = ?').bind(oppId).first<any>();
-  if (!cur) return false;
+  const cur = await env.DB.prepare(
+    `SELECT o.*, EXISTS (SELECT 1 FROM source_records sr JOIN sources s ON s.id = sr.source_id
+       WHERE sr.opportunity_id = o.id AND sr.source_id = o.source_id AND sr.missing_count = 0 AND s.enabled = 1) AS led
+     FROM opportunities o WHERE o.id = ?`,
+  )
+    .bind(oppId)
+    .first<any>();
+  if (!cur) {
+    await record.run();
+    return false;
+  }
   const ts = nowIso(now);
+  const held = parseJson<Record<string, unknown>>(cur.meta, {});
+  // An older version read again must not undo a newer one.
+  if (cur.source_id === sourceId && item.version && String(held.source_version ?? '') > item.version) {
+    await record.run();
+    return false;
+  }
   const events: Array<[string, Record<string, unknown>]> = [];
   const set: Record<string, unknown> = { last_seen_at: ts, last_checked_at: ts };
   /** Something changed that could make this right for people who were not told before. */
@@ -495,6 +522,14 @@ async function applyUpdate(
   // Verification/URLs: only ever upgrade trust; never replace an official URL with an aggregator URL.
   const curRank = VERIFICATION_RANK[cur.verification] ?? 0;
   const newRank = VERIFICATION_RANK[item.verification] ?? 0;
+  // One source leads each listing and decides its text, dates and rules. A better one takes over, and so does an
+  // equal one when the leader no longer lists it. Anything else only confirms that the listing exists.
+  const takesOver = cur.source_id !== sourceId && (newRank > curRank || (newRank === curRank && !cur.led));
+  const leads = cur.source_id === sourceId || takesOver;
+  if (takesOver) {
+    set.source_id = sourceId;
+    set.source_url = item.source_url;
+  }
   if (newRank > curRank) {
     set.verification = item.verification;
     if (item.official_url) set.official_url = item.official_url;
@@ -505,7 +540,10 @@ async function applyUpdate(
   // text, so only the status is taken from it.
   const ended = item.status_hint === 'cancelled' || item.status_hint === 'closed' ? item.status_hint : null;
   if (ended) {
-    if (opts.mergeOnly && newRank < curRank) return false;
+    if (!leads && newRank < curRank) {
+      await record.run();
+      return false;
+    }
     if (
       cur.status !== ended &&
       (ended === 'cancelled' || ['open', 'status_uncertain'].includes(cur.status))
@@ -516,8 +554,11 @@ async function applyUpdate(
         { from: cur.status, to: ended, evidence: ended === 'cancelled' ? 'source notice' : 'source status' },
       ]);
     }
-    if (!opts.mergeOnly) set.content_hash = hash;
-  } else if (!opts.mergeOnly) {
+    if (leads) {
+      set.content_hash = hash;
+      set.meta = JSON.stringify({ ...held, source_version: item.version ?? undefined });
+    }
+  } else if (leads) {
     set.deadline_note = item.deadline_note;
     if ((cur.deadline_at ?? null) !== (item.deadline_at ?? null)) {
       set.deadline_at = item.deadline_at;
@@ -533,10 +574,11 @@ async function applyUpdate(
         news = true;
       }
     }
-    if (newRank >= curRank && item.application_url && item.application_url !== cur.application_url) {
-      set.application_url = item.application_url;
-      events.push(['url_changed', { from: cur.application_url, to: item.application_url }]);
-    }
+    for (const link of ['application_url', 'official_url', 'source_url'] as const)
+      if (item[link] && item[link] !== cur[link]) {
+        set[link] = item[link];
+        if (link !== 'source_url') events.push(['url_changed', { link, from: cur[link], to: item[link] }]);
+      }
     if (cur.status === 'status_uncertain' && !set.status) set.status = 'open';
     if (item.title !== cur.title || item.description !== cur.description) {
       set.title = item.title;
@@ -545,13 +587,12 @@ async function applyUpdate(
       if (cur.title !== item.title || cur.content_hash)
         events.push(['amended', { title_changed: cur.title !== item.title }]);
     }
-    const oldMeta = parseJson<Record<string, unknown>>(cur.meta, {});
-    if (oldMeta.opp_status === 'forecasted' && item.meta.opp_status !== 'forecasted') news = true;
-    set.meta = JSON.stringify({ ...oldMeta, ...item.meta });
-    if (oldMeta.value && item.meta.value && oldMeta.value !== item.meta.value) {
+    if (held.opp_status === 'forecasted' && item.meta.opp_status !== 'forecasted') news = true;
+    set.meta = JSON.stringify({ ...held, ...item.meta, source_version: item.version ?? undefined });
+    if (held.value && item.meta.value && held.value !== item.meta.value) {
       // It may now suit other companies, and no longer suit those who saved it.
       news = true;
-      valueChange = [String(oldMeta.value), String(item.meta.value)];
+      valueChange = [String(held.value), String(item.meta.value)];
       events.push(['amended', { value_from: valueChange[0], value_to: valueChange[1] }]);
     }
     // Where the work is, and who may do it, can change without the text changing. Hand-checked listings are
@@ -563,17 +604,18 @@ async function applyUpdate(
       item.remote !== cur.remote ||
       (item.country ?? null) !== (cur.country ?? null);
     if (cur.requirements_source === 'admin') {
-      if (moved || item.description !== cur.description)
+      if (moved || item.description !== cur.description) {
         events.push(['amended', { needs_review: true, moved, rules_changed: rulesChanged }]);
+        // Checked against a text that has since changed: no longer a reason to say "you qualify".
+        set.meta = JSON.stringify({ ...JSON.parse(String(set.meta)), review_needed: true });
+      }
     } else {
       set.requirements = next;
       set.requirements_source = item.requirements_source;
-      if (newRank >= curRank) {
-        set.country = item.country;
-        set.countries = JSON.stringify(item.countries);
-        set.location = item.location;
-        set.remote = item.remote;
-      }
+      set.country = item.country;
+      set.countries = JSON.stringify(item.countries);
+      set.location = item.location;
+      set.remote = item.remote;
       // Rules read from unchanged text only differ because our reader improved: not news.
       const textChanged = item.title !== cur.title || item.description !== cur.description;
       if (moved || (rulesChanged && textChanged)) {
@@ -586,6 +628,7 @@ async function applyUpdate(
   if (news) set.alert_at = ts;
   const keys = Object.keys(set);
   const stmts = [
+    record,
     env.DB.prepare(
       `UPDATE opportunities SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`,
     ).bind(...keys.map((k) => set[k] as any), ts, oppId),
@@ -611,10 +654,12 @@ async function applyUpdate(
         ts,
       ),
     );
-  if (set.deadline_at !== undefined && cur.deadline_at && set.deadline_at)
-    stmts.push(...deadlineMoved(env, oppId, cur.title, cur.deadline_at, String(set.deadline_at), ts));
+  if (set.deadline_at !== undefined)
+    stmts.push(
+      ...deadlineChanged(env, oppId, cur.title, cur.deadline_at, set.deadline_at as string | null, ts),
+    );
   await env.DB.batch(stmts);
-  return events.length > 0 || !opts.mergeOnly;
+  return events.length > 0 || leads;
 }
 
 /** One notice to everyone who saved this or is still preparing an application for it. */
@@ -624,25 +669,55 @@ function tellFollowers(env: Env, oppId: string, title: string, body: string, key
      SELECT 'ntf_' || lower(hex(randomblob(10))), who.user_id, 'status_change', ?1, ?2, ?3, ?4, ?5, ?6
      FROM (SELECT user_id FROM user_opportunity WHERE opportunity_id = ?4 AND state = 'saved'
            UNION SELECT user_id FROM applications WHERE opportunity_id = ?4 AND deleted_at IS NULL
-             AND status IN ('interested','preparing')) who`,
+             AND status IN ('interested','preparing')) who
+     LEFT JOIN notification_prefs np ON np.user_id = who.user_id
+     WHERE ${WANTS('status_change')}`,
   ).bind(title, body, `/app/opportunities/${oppId}`, oppId, key, ts);
 }
 
-/** Tell people who saved or track this, and move tracker entries that still used the published date. */
-function deadlineMoved(env: Env, oppId: string, title: string, from: string, to: string, ts: string) {
-  const later = Date.parse(to) > Date.parse(from);
+/**
+ * A closing date appeared, moved or went away, whether a source or an administrator changed it. Tells people who saved
+ * or track the listing, and moves tracker entries that still use the published date.
+ */
+export function deadlineChanged(
+  env: Env,
+  oppId: string,
+  title: string,
+  from: string | null,
+  to: string | null,
+  ts: string,
+): D1PreparedStatement[] {
+  if ((from ?? null) === (to ?? null)) return [];
+  const t = title.slice(0, 120);
+  const day = (iso: string) => iso.slice(0, 10);
+  const time = (iso: string) => `${iso.slice(11, 16)} UTC`;
+  const [head, text] = !to
+    ? [
+        `Closing date removed: ${t}`,
+        `The source no longer gives a closing date (it was ${day(from!)}). Check the official notice; your tracker keeps the old date.`,
+      ]
+    : !from
+      ? [`Closing date announced: ${t}`, `This now closes on ${day(to)}.`]
+      : [
+          `Deadline ${Date.parse(to) > Date.parse(from) ? 'extended' : 'brought forward'}: ${t}`,
+          day(from) === day(to)
+            ? `The closing time on ${day(to)} moved from ${time(from)} to ${time(to)}.`
+            : `The closing date moved from ${day(from)} to ${day(to)}.`,
+        ];
+  const told = tellFollowers(
+    env,
+    oppId,
+    head,
+    text,
+    `deadline-moved:${oppId}:${from ?? ''}>${to ?? ''}:${day(ts)}`,
+    ts,
+  );
+  if (!to) return [told];
   return [
-    tellFollowers(
-      env,
-      oppId,
-      `Deadline ${later ? 'extended' : 'brought forward'}: ${title.slice(0, 120)}`,
-      `The closing date moved from ${from.slice(0, 10)} to ${to.slice(0, 10)}.`,
-      `deadline-moved:${oppId}:${to}`,
-      ts,
-    ),
+    told,
     // A date the person chose themselves (for example an earlier target) is left alone.
     env.DB.prepare(
-      'UPDATE applications SET deadline_at = ?, updated_at = ? WHERE opportunity_id = ? AND deadline_at = ? AND deleted_at IS NULL',
+      'UPDATE applications SET deadline_at = ?1, updated_at = ?2 WHERE opportunity_id = ?3 AND deadline_at IS ?4 AND deleted_at IS NULL',
     ).bind(to, ts, oppId, from),
   ];
 }
@@ -653,7 +728,7 @@ export function statusNotice(env: Env, oppId: string, title: string, status: str
     oppId,
     `Status update: ${title.slice(0, 120)}`,
     `The source now shows this opportunity as ${status}.`,
-    `status:${oppId}:${status}`,
+    `status:${oppId}:${status}:${ts.slice(0, 10)}`,
     ts,
   );
 }
@@ -683,6 +758,12 @@ export async function markMissing(env: Env, sourceId: string, runId: string, now
        WHERE status = 'open' AND id IN (SELECT opportunity_id FROM source_records WHERE source_id = ? AND missing_count >= ?)
        AND NOT EXISTS (SELECT 1 FROM source_records s2 WHERE s2.opportunity_id = opportunities.id AND s2.missing_count = 0)`,
     ).bind(ts, sourceId, threshold),
+    // Where this source led a listing that another still carries, that one is read afresh and takes over.
+    env.DB.prepare(
+      `UPDATE source_records SET content_hash = '' WHERE missing_count = 0 AND source_id != ?1 AND opportunity_id IN (
+         SELECT sr.opportunity_id FROM source_records sr JOIN opportunities o ON o.id = sr.opportunity_id
+         WHERE sr.source_id = ?1 AND o.source_id = ?1 AND sr.missing_count >= ?2)`,
+    ).bind(sourceId, threshold),
   ]);
 }
 

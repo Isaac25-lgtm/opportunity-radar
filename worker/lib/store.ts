@@ -10,7 +10,7 @@ import {
 } from '../../shared/entitlements';
 import { mergeWeights, type Weights } from '../domain/matching/common';
 import type { ProfileType } from '../../shared/constants';
-import { paymentRequired } from './http';
+import { HttpError, paymentRequired } from './http';
 import { monthKey, newId, nowIso, parseJson } from './util';
 
 // Billing confirmations stay visible even when the user turns off in-app alerts.
@@ -115,13 +115,19 @@ export async function usage(env: Env, userId: string, metric: string): Promise<n
   return r?.count ?? 0;
 }
 
-export async function incrementUsage(env: Env, userId: string, metric: string, limit: number) {
+export async function incrementUsage(
+  env: Env,
+  userId: string,
+  metric: string,
+  limit: number,
+  period = monthKey(),
+) {
   const r = await env.DB.prepare(
     `INSERT INTO usage_counters (user_id, metric, period, count) SELECT ?1, ?2, ?3, 1 WHERE ?4 != 0
      ON CONFLICT(user_id, metric, period) DO UPDATE SET count = count + 1
        WHERE ?4 < 0 OR count < ?4 RETURNING count`,
   )
-    .bind(userId, metric, monthKey(), limit)
+    .bind(userId, metric, period, limit)
     .first<{ count: number }>();
   return r?.count ?? null;
 }
@@ -212,9 +218,14 @@ export async function insertWithin(
   )
     return false;
   requireWithin(plan, feature, limit, label);
-  return false;
+  // Within the limit and still not added: the account was deleted while this request was on its way.
+  throw new HttpError(401, 'unauthorized', 'This account no longer exists.');
 }
 
 /** Lowest score worth an alert for new members, set by administrators. */
 export const defaultMinScore = async (env: Env) =>
   Math.max(0, Math.min(100, Number(await getConfig(env, 'alerts.min_score_default', 60)) || 0));
+
+/** SQL: does the person want this kind of notice? No row or no list means yes. Expects `notification_prefs` as `np`. */
+export const WANTS = (kind: 'new_match' | 'deadline' | 'follow_up' | 'status_change') =>
+  `(np.categories IS NULL OR np.categories LIKE '%${kind}%')`;

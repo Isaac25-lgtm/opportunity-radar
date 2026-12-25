@@ -192,8 +192,19 @@ describe('check a notice', () => {
 describe('health', () => {
   const health = () => new Client(env).get('/api/health');
   it('fails when the schedule stopped or the database does not answer', async () => {
-    expect((await health()).status).toBe(200);
+    expect(await health()).toMatchObject({
+      status: 503,
+      json: { problems: ['schedule has not run yet', 'no source read yet'] },
+    });
     await setConfig(env, 'tick.last', { at: new Date().toISOString(), failed: ['drain'] }, null);
+    // Runs on time, and still has never read a source.
+    expect(await health()).toMatchObject({
+      status: 503,
+      json: { problems: expect.arrayContaining(['no source read yet']) },
+    });
+    await env.DB.prepare("UPDATE sources SET last_success_at = ? WHERE connector != 'manual'")
+      .bind(new Date().toISOString())
+      .run();
     expect(await health()).toMatchObject({ status: 200, json: { ok: true, schedule: { failed_steps: 1 } } });
     await setConfig(
       env,

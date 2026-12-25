@@ -16,8 +16,9 @@ export const costOf = (input: number, output: number) =>
 /** Cautious token estimate from characters. */
 export const estimateTokens = (chars: number) => Math.ceil(chars / 3);
 
-/** Set money aside before a call. False means this month's budget is used up. */
-export async function reserveSpend(env: Env, feature: string, micro: number): Promise<boolean> {
+/** Set money aside before a call. Gives the month it was booked in, or null when that month's budget is used up. */
+export async function reserveSpend(env: Env, feature: string, micro: number): Promise<string | null> {
+  const month = monthKey();
   const usd = Number(await getConfig(env, 'ai.monthly_budget_usd', 5));
   const budget = Math.round((Number.isFinite(usd) && usd >= 0 ? usd : 5) * 1_000_000);
   const r = await env.DB.prepare(
@@ -26,31 +27,39 @@ export async function reserveSpend(env: Env, feature: string, micro: number): Pr
      ON CONFLICT(month, feature) DO UPDATE SET micro_usd = micro_usd + ?3, calls = calls + 1
      RETURNING calls`,
   )
-    .bind(monthKey(), feature, micro, budget)
+    .bind(month, feature, micro, budget)
     .first();
   if (!r) log('warn', 'ai.budget_reached', { feature, budget_usd: budget / 1_000_000 });
-  return !!r;
+  return r ? month : null;
 }
 
-/** Replace the estimate with what the provider actually charged for (0 when the call failed). */
-export async function settleSpend(env: Env, feature: string, reserved: number, actual: number) {
+/** Replace the estimate with what the provider actually charged for (0 when the call failed), in the month it was booked. */
+export async function settleSpend(
+  env: Env,
+  month: string,
+  feature: string,
+  reserved: number,
+  actual: number,
+) {
   await env.DB.prepare(
     'UPDATE ai_spend SET micro_usd = MAX(0, micro_usd + ?) WHERE month = ? AND feature = ?',
   )
-    .bind(actual - reserved, monthKey(), feature)
+    .bind(actual - reserved, month, feature)
     .run();
 }
 
 const METRIC = 'ai_request';
-/** Count one AI request against the person's plan. False when the plan has none left this month. */
-export async function takeAiRequest(env: Env, userId: string, plan: PlanInfo): Promise<boolean> {
-  return (await incrementUsage(env, userId, METRIC, plan.entitlements.ai_requests_per_month)) !== null;
+/** Count one AI request against the person's plan. Gives the month it counted in, or null when none are left. */
+export async function takeAiRequest(env: Env, userId: string, plan: PlanInfo): Promise<string | null> {
+  const month = monthKey();
+  const used = await incrementUsage(env, userId, METRIC, plan.entitlements.ai_requests_per_month, month);
+  return used === null ? null : month;
 }
-/** Give it back when the AI did not deliver. */
-export async function returnAiRequest(env: Env, userId: string) {
+/** Give it back when the AI did not deliver, in the month it was taken from. */
+export async function returnAiRequest(env: Env, userId: string, month: string) {
   await env.DB.prepare(
     'UPDATE usage_counters SET count = MAX(0, count - 1) WHERE user_id = ? AND metric = ? AND period = ?',
   )
-    .bind(userId, METRIC, monthKey())
+    .bind(userId, METRIC, month)
     .run();
 }

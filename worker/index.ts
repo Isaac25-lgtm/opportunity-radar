@@ -46,14 +46,15 @@ import { expireStalePayments } from './domain/payments/service';
 export const app = new Hono<AppEnv>().basePath('/api');
 
 app.use('*', securityHeaders);
-app.use('*', sessionMiddleware);
-app.use('*', csrfMiddleware);
-
+// Before the session is read: with the database down, a signed-in caller must get the same answer as anyone.
 app.get('/health', async (c) => {
   const h = await health(c.env);
   c.header('Cache-Control', 'no-store');
   return c.json(h, h.ok ? 200 : 503);
 });
+
+app.use('*', sessionMiddleware);
+app.use('*', csrfMiddleware);
 
 /** Public transparency data: what sources exist and how fresh they are. */
 app.get('/public/sources', async (c) => {

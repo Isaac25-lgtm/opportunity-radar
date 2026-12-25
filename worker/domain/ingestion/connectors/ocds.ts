@@ -35,16 +35,24 @@ function readable(t: string): string {
 }
 
 export function mapOcds(r: any, config: Record<string, any>, source: SourceRow): NormalizedItem | null {
-  const t = r?.tender;
+  // A later release may hold only what is new, such as the award, and not repeat the tender.
+  const tags = (Array.isArray(r?.tag) ? r.tag : [r?.tag]).map((x: unknown) => String(x ?? '').toLowerCase());
+  const awarded =
+    !r?.tender &&
+    (tags.some((x: string) => /^(award|contract|implementation)/.test(x)) ||
+      [r?.awards, r?.contracts].some((x) => Array.isArray(x) && x.length > 0));
+  const cancelled = tags.includes('tendercancellation');
+  const t = r?.tender ?? (awarded || cancelled ? {} : null);
   if (!r?.ocid || !t) return null;
   const state = String(t.status ?? '').toLowerCase();
   if (['planned', 'planning'].includes(state)) return null;
   // An ended tender is passed on as such, so that a listing we already show is taken down.
-  const ended = ['cancelled', 'withdrawn'].includes(state)
-    ? 'cancelled'
-    : ['complete', 'unsuccessful'].includes(state)
-      ? 'closed'
-      : null;
+  const ended =
+    cancelled || ['cancelled', 'withdrawn'].includes(state)
+      ? 'cancelled'
+      : awarded || ['complete', 'unsuccessful'].includes(state)
+        ? 'closed'
+        : null;
   const country = String(config.country ?? '') || null;
   const reference = clean(t.title, 120);
   const text = htmlToText(String(t.description ?? ''));
@@ -102,6 +110,7 @@ export function mapOcds(r: any, config: Record<string, any>, source: SourceRow):
     application_url: page ?? doc?.url ?? portal,
     official_url: page ?? portal,
     reference_no: reference || String(r.ocid),
+    version: parseDate(r.date),
     published_at: parseDate(r.date),
     deadline_at: deadline,
     deadline_tz: local?.tz ?? (country ? (COUNTRY_TZ[canonicalCountry(country)] ?? null) : null),

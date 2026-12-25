@@ -54,6 +54,11 @@ async function validateRefs(
       throw notFound('Document not found.');
 }
 
+/** SQL: the given CV and files, less any deleted in the meantime. Worked out while writing, so nothing slips between. */
+const CV_LEFT = '(SELECT id FROM cvs WHERE id = ? AND user_id = ? AND deleted_at IS NULL)';
+const FILES_LEFT =
+  '(SELECT json_group_array(d.id) FROM json_each(?) j JOIN documents d ON d.id = j.value AND d.user_id = ? AND d.deleted_at IS NULL)';
+
 const trackedId = async (env: Env, userId: string, oppId: string) =>
   (
     await env.DB.prepare(
@@ -110,7 +115,14 @@ applicationRoutes.post('/', async (c) => {
       created_at: ts,
       updated_at: ts,
     },
-    input.opportunity_id ? { once: 'opportunity_id' } : {},
+    {
+      ...(input.opportunity_id ? { once: 'opportunity_id' } : {}),
+      also: [
+        c.env.DB.prepare(
+          `UPDATE applications SET cv_id = ${CV_LEFT}, document_ids = ${FILES_LEFT} WHERE id = ?`,
+        ).bind(input.cv_id, u.id, JSON.stringify(input.document_ids), u.id, id),
+      ],
+    },
   );
   // The same listing was tracked by another request a moment ago.
   if (!added) return c.json({ id: await trackedId(c.env, u.id, input.opportunity_id!), existing: true });
@@ -136,7 +148,7 @@ applicationRoutes.put('/:id', async (c) => {
   input.cv_id = cv;
   await validateRefs(c, u.id, input);
   const r = await c.env.DB.prepare(
-    `UPDATE applications SET kind = ?, title = ?, organization = ?, status = ?, applied_at = ?, follow_up_at = ?, deadline_at = ?, notes = ?, cv_id = ?, document_ids = ?, profile_id = ?, updated_at = ?
+    `UPDATE applications SET kind = ?, title = ?, organization = ?, status = ?, applied_at = ?, follow_up_at = ?, deadline_at = ?, notes = ?, cv_id = ${CV_LEFT}, document_ids = ${FILES_LEFT}, profile_id = ?, updated_at = ?
      WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
   )
     .bind(
@@ -149,7 +161,9 @@ applicationRoutes.put('/:id', async (c) => {
       isoOrNull(input.deadline_at),
       input.notes,
       input.cv_id,
+      u.id,
       JSON.stringify(input.document_ids),
+      u.id,
       input.profile_id,
       nowIso(),
       c.req.param('id'),

@@ -28,11 +28,12 @@ export async function health(env: Env, now = Date.now()) {
   if (!r) return { ok: false, problems: ['database'], database: false, ...base };
 
   const tick = parseJson<{ at: string; failed: string[] } | null>(r.tick, null);
-  const late = !!tick && now - Date.parse(tick.at) > 50 * 60_000;
-  const unread = !!r.last_read && r.last_read < at(24 * HOUR);
+  // Never having run is not "fine so far": a new installation is ready after its first run and first reading.
+  const late = !tick || now - Date.parse(tick.at) > 50 * 60_000;
+  const unread = r.sources > 0 && (!r.last_read || r.last_read < at(24 * HOUR));
   const checks: Array<[string, boolean]> = [
-    ['schedule stopped', late],
-    ['no source read for a day', unread],
+    [tick ? 'schedule stopped' : 'schedule has not run yet', late],
+    [r.last_read ? 'no source read for a day' : 'no source read yet', unread],
     ['steps failing', !!tick?.failed.length],
     ['sources failing', r.failing > 0],
     ['exchange rates old', !!r.rates_as_of && now - Date.parse(r.rates_as_of) > 96 * HOUR],

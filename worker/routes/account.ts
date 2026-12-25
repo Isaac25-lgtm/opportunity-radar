@@ -34,6 +34,14 @@ accountRoutes.get('/export', async (c) => {
     cvs: await q(
       'SELECT id, title, template, data, created_at, updated_at FROM cvs WHERE user_id = ? AND deleted_at IS NULL',
     ),
+    cv_versions: await q(
+      'SELECT v.cv_id, v.version, v.template, v.data, v.note, v.created_at FROM cv_versions v JOIN cvs ON cvs.id = v.cv_id WHERE cvs.user_id = ? AND cvs.deleted_at IS NULL ORDER BY v.cv_id, v.version',
+    ),
+    matches: await q(
+      'SELECT opportunity_id, score, eligibility, confidence, explanation, computed_at FROM matches WHERE user_id = ?',
+    ),
+    usage: await q('SELECT metric, period, count FROM usage_counters WHERE user_id = ?'),
+    devices_for_popups: await q('SELECT created_at FROM push_subscriptions WHERE user_id = ?'),
     cover_letters: await q(
       'SELECT title, body, created_at FROM cover_letters WHERE user_id = ? AND deleted_at IS NULL',
     ),
@@ -100,7 +108,7 @@ accountRoutes.post('/delete-account', async (c) => {
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare('DELETE FROM user_identities WHERE user_id = ?').bind(u.id),
     c.env.DB.prepare(
-      "UPDATE users SET email = ?, name = 'Deleted user', password_hash = 'x', currency = NULL, status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?",
+      "UPDATE users SET email = ?, name = 'Deleted user', password_hash = 'x', currency = NULL, timezone = 'UTC', status = 'deleted', deleted_at = ?, updated_at = ? WHERE id = ?",
     ).bind(tomb, ts, ts, u.id),
   ]);
   await removeFiles(

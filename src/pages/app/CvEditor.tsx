@@ -10,6 +10,7 @@ import {
   type CvSectionKey,
 } from '../../../shared/cv';
 import { Button, ErrorAlert, Spinner, TextInput, cx, useToast, useDialog } from '../../components/ui';
+import { useUnsaved } from '../../components/Unsaved';
 import { ACADEMIC_ORDER } from '../../cv/templates';
 import { HistoryModal } from '../../cv/editor/HistoryModal';
 import { PreviewPane } from '../../cv/editor/PreviewPane';
@@ -113,13 +114,11 @@ function Editor({ id }: { id: string }) {
   );
   const setData = (fn: (d: CvData) => CvData) => update((c) => ({ ...c, data: fn(c.data) }));
 
-  useEffect(() => {
-    const f = (e: BeforeUnloadEvent) => {
-      if (latest.current !== saved.current) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', f);
-    return () => window.removeEventListener('beforeunload', f);
-  }, []);
+  // Saves before leaving the page; asks only when the save fails.
+  const unsaved = useUnsaved(saveState !== 'saved', async () => {
+    // Typing may go on while the save runs.
+    while (latest.current !== saved.current) await persist();
+  });
 
   useEffect(() => {
     return () => {
@@ -461,6 +460,7 @@ function Editor({ id }: { id: string }) {
           }}
         />
       )}
+      {unsaved.dialog}
       {panel === 'tailor' && (
         <TailorPanel
           cvId={cv.id}

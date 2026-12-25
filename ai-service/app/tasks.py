@@ -79,6 +79,10 @@ async def parse_cv(llm: Llm, text: str) -> dict[str, Any]:
             return ""
         if key in DATE_FIELDS:
             d = clean_date(value)
+            if d and not src.date_ok(d) and src.date_ok(d[:4]):
+                # The year is in the CV and the month is not: keep what is there.
+                dropped.append(f"{section}.{key}:month")
+                return d[:4]
             if not d or not src.date_ok(d):
                 dropped.append(f"{section}.{key}")
                 return ""
@@ -249,10 +253,12 @@ async def extract_requirements(llm: Llm, body: RequirementsIn) -> dict[str, Any]
             elif v.strip():
                 dropped.append(f"{key}:{v}")
         out[key] = kept[:40]
-    if out["deadline"] and not (clean_date(out["deadline"][:7]) and src.date_ok(out["deadline"])):
+    if out["deadline"] and not (len(out["deadline"]) == 10 and src.date_ok(out["deadline"])):
         dropped.append("deadline")
         out["deadline"] = None
-    out["eligible_countries"] = [c.strip()[:80] for c in out["eligible_countries"] if c.strip()][:80]
+    stated = [c.strip()[:80] for c in out["eligible_countries"] if c.strip()]
+    dropped += [f"eligible_countries:{c}" for c in stated if not src.country_ok(c)]
+    out["eligible_countries"] = [c for c in stated if src.country_ok(c)][:80]
     return {"requirements": out, "dropped": dropped}
 
 

@@ -91,7 +91,11 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
   }, [reload]);
   useEffect(() => {
     if (loading) return;
-    if (settled.current) void reload();
+    if (settled.current) {
+      // Never leave the last person's currency on screen, even if the answer does not arrive.
+      setPlace(DOLLARS);
+      void reload();
+    }
     settled.current = true;
   }, [loading, userId, reload]);
 

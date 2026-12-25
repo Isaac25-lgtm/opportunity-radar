@@ -47,6 +47,8 @@ export type NormalizedItem = {
   official_url: string | null;
   reference_no: string | null;
   published_at: string | null;
+  /** When the source issued this version, for feeds that can repeat an older one. */
+  version?: string | null;
   deadline_at: string | null;
   deadline_tz: string | null;
   deadline_note: string | null;

@@ -1,3 +1,4 @@
+import { zonedToUtc } from '../../../shared/zoned';
 import { sha256Hex } from '../../lib/crypto';
 import { normalizeUrl } from '../../lib/url';
 import { canonicalCountry, norm } from '../matching/common';
@@ -40,31 +41,6 @@ export const COUNTRY_TZ: Record<string, string> = {
   'el salvador': 'America/El_Salvador', belize: 'America/Belize', haiti: 'America/Port-au-Prince', 'dominican republic': 'America/Santo_Domingo',
   jamaica: 'America/Jamaica', 'saint lucia': 'America/St_Lucia', grenada: 'America/Grenada', dominica: 'America/Dominica',
 }; // prettier-ignore
-
-/** Minutes a zone is ahead of UTC at a moment (handles daylight saving). */
-function zoneOffset(tz: string, at: number): number {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: tz,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-    })
-      .formatToParts(at)
-      .map((x) => [x.type, Number(x.value)]),
-  );
-  return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at / 60000) * 60000) / 60000;
-}
-
-/** Wall-clock time in a zone → UTC milliseconds. */
-export function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, tz: string): number {
-  const wall = Date.UTC(y, m - 1, d, hh, mm);
-  const first = wall - zoneOffset(tz, wall) * 60000;
-  return wall - zoneOffset(tz, first) * 60000; // second pass settles daylight-saving changes
-}
 
 /**
  * Convert a local wall-clock date/time in a known country to a UTC ISO string. A date without a time is the
@@ -157,7 +133,7 @@ export async function contentHash(i: NormalizedItem): Promise<string> {
       i.requirements,
       i.meta?.opp_status ?? null,
       // The published amount decides whether a contract suits a company. Added only when there is one.
-      ...[i.meta?.value, i.meta?.salary].filter(Boolean),
+      ...[i.meta?.value, i.meta?.salary, i.version].filter(Boolean),
     ]),
   );
 }

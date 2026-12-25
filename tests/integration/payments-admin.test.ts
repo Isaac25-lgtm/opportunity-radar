@@ -293,7 +293,10 @@ describe('admin console', () => {
       deadline_at: new Date(Date.now() + 30 * 86400_000).toISOString(),
       verification: 'admin_verified',
       requirements: { degree_levels: ['master'], eligible_countries: ['Africa'], funding: 'full' },
+      requirements_checked: true,
     };
+    const unticked = { ...base, requirements_checked: false };
+    expect((await admin.post('/api/admin/opportunities', unticked)).status).toBe(400);
     const r = await admin.post('/api/admin/opportunities', base);
     expect(r.status).toBe(201);
     expect((await admin.post('/api/admin/opportunities', base)).status).toBe(409); // duplicate refused

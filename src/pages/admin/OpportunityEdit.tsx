@@ -8,6 +8,7 @@ import {
   OPPORTUNITY_CATEGORIES,
 } from '../../../shared/constants';
 import { CURRENCIES, currencyName } from '../../../shared/currency';
+import { fromZonedInput, isTimeZone, toZonedInput } from '../../../shared/zoned';
 import { FormSections, type SectionDef } from '../../components/FormBuilder';
 import {
   Alert,
@@ -17,6 +18,7 @@ import {
   SelectInput,
   Spinner,
   TextInput,
+  Toggle,
   useLoad,
   useToast,
 } from '../../components/ui';
@@ -24,7 +26,8 @@ import { api, ApiError } from '../../lib/api';
 import { fmtDateTime } from '../../lib/format';
 import { StatusPill } from './AdminLayout';
 
-const toLocal = (iso: string | null | undefined) => (iso ? new Date(iso).toISOString().slice(0, 16) : '');
+/** A listing without a zone is kept in UTC. */
+const zone = (tz: string | null | undefined) => (tz && isTimeZone(tz) ? tz : 'UTC');
 
 const MAIN: SectionDef[] = [
   {
@@ -154,9 +157,13 @@ export default function OpportunityEdit() {
           countries: [],
           meta: {},
           source_id: '',
+          deadline_tz: '',
         },
   );
   const [req, setReq] = useState<any>({ applicant_type: 'unknown', funding: 'unknown' });
+  /** The date as stored: sent back as it is unless the date or the zone was edited. */
+  const [stored, setStored] = useState<{ iso: string; local: string; tz: string } | null>(null);
+  const [checked, setChecked] = useState(!id);
   const [events, setEvents] = useState<any[]>([]);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -172,9 +179,16 @@ export default function OpportunityEdit() {
         setO({
           ...x,
           source_id: x.source.id,
-          deadline_at: toLocal(x.deadline_at),
-          published_at: toLocal(x.published_at),
+          deadline_at: toZonedInput(x.deadline_at, zone(x.deadline_tz)),
+          deadline_tz: x.deadline_tz ?? '',
         });
+        if (x.deadline_at)
+          setStored({
+            iso: x.deadline_at,
+            local: toZonedInput(x.deadline_at, zone(x.deadline_tz)),
+            tz: x.deadline_tz ?? '',
+          });
+        setChecked(x.requirements_source === 'admin' && !x.meta?.review_needed);
         setReq(x.requirements ?? {});
         setEvents(r.events);
       })
@@ -182,6 +196,12 @@ export default function OpportunityEdit() {
   }, [id]);
   if (!o) return err ? <ErrorAlert error={err} /> : <Spinner />;
   const details = err instanceof ApiError ? (err.details ?? {}) : {};
+  const tz = (o.deadline_tz ?? '').trim();
+  const badZone = !!tz && !isTimeZone(tz);
+  const deadline =
+    stored && stored.local === o.deadline_at && stored.tz === tz
+      ? stored.iso
+      : (fromZonedInput(o.deadline_at ?? '', zone(tz)) ?? '');
   const save = async () => {
     setBusy(true);
     setErr(null);
@@ -200,17 +220,20 @@ export default function OpportunityEdit() {
       application_url: o.application_url ?? '',
       official_url: o.official_url ?? '',
       reference_no: o.reference_no ?? '',
-      published_at: o.published_at ? new Date(o.published_at).toISOString() : '',
-      deadline_at: o.deadline_at ? new Date(o.deadline_at).toISOString() : '',
-      deadline_tz: o.deadline_tz ?? 'Africa/Kampala',
+      published_at: o.published_at ?? '',
+      deadline_at: deadline,
+      deadline_tz: tz,
       status: o.status,
       verification: o.verification,
       meta: o.meta ?? {},
       requirements: req,
+      requirements_checked: checked,
     };
     try {
-      if (id) await api.put(`/admin/opportunities/${id}`, payload);
-      else {
+      if (id) {
+        await api.put(`/admin/opportunities/${id}`, payload);
+        setStored(deadline ? { iso: deadline, local: o.deadline_at, tz } : null);
+      } else {
         const r = await api.post('/admin/opportunities', payload);
         nav(`/admin/opportunities/${r.id}`, { replace: true });
       }
@@ -293,6 +316,7 @@ export default function OpportunityEdit() {
         <SelectInput
           label="Source"
           value={o.source_id}
+          disabled={!!id}
           onChange={(e) => setO({ ...o, source_id: e.target.value })}
           placeholder="Choose source"
           options={(sources.data?.sources ?? []).map((s: any) => ({ value: s.id, label: s.name }))}
@@ -311,20 +335,35 @@ export default function OpportunityEdit() {
           ].map((v) => ({ value: v, label: v.replaceAll('_', ' ') }))}
         />
         <TextInput
-          label="Deadline (local time)"
+          label={`Deadline (time in ${zone(tz)})`}
           type="datetime-local"
           value={o.deadline_at ?? ''}
           onChange={(e) => setO({ ...o, deadline_at: e.target.value })}
         />
         <TextInput
           label="Deadline timezone"
-          value={o.deadline_tz ?? 'Africa/Kampala'}
+          value={o.deadline_tz ?? ''}
+          placeholder="Europe/London (empty means UTC)"
           onChange={(e) => setO({ ...o, deadline_tz: e.target.value })}
+          error={badZone ? 'Use a name such as Europe/London' : details.deadline_tz}
         />
       </div>
       <FormSections sections={MAIN} data={o} errors={details} onChange={(k, v) => setO({ ...o, [k]: v })} />
       <div className="mt-6">
         <FormSections sections={REQ} data={req} onChange={(k, v) => setReq({ ...req, [k]: v })} />
+        <div className="card mt-4 p-5">
+          <Toggle
+            checked={checked}
+            onChange={setChecked}
+            label="I compared these requirements with the official notice"
+            description="Only then do we tell people that they qualify. Leave it off when you only correct the text or the links."
+          />
+          {details.requirements_checked && (
+            <p className="mt-2 text-sm text-bad-700" role="alert">
+              {details.requirements_checked}
+            </p>
+          )}
+        </div>
       </div>
       {events.length > 0 && (
         <section className="card mt-6 p-5">

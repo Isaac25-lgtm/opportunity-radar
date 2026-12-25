@@ -1,5 +1,6 @@
 import { isCurrency } from './currency';
 import { z } from 'zod';
+import { isTimeZone } from './zoned';
 import {
   APPLICATION_STATUSES,
   CV_TEMPLATES,
@@ -290,11 +291,13 @@ export const opportunityInputSchema = z.object({
   reference_no: optStr(120),
   published_at: z.string().max(40).optional().default(''),
   deadline_at: z.string().max(40).optional().default(''),
-  deadline_tz: optStr(60),
+  deadline_tz: optStr(60).refine((tz) => !tz || isTimeZone(tz), 'Use a name such as Europe/London'),
   status: z.enum(OPPORTUNITY_STATUSES).optional().default('open'),
   verification: z.enum(VERIFICATION_STATES).optional().default('admin_verified'),
   meta: z.record(z.string(), z.unknown()).optional().default({}),
   requirements: requirementsSchema.prefault({}),
+  /** The administrator compared the requirements with the official notice. */
+  requirements_checked: z.boolean().optional().default(false),
 });
 export type OpportunityInput = z.infer<typeof opportunityInputSchema>;
 

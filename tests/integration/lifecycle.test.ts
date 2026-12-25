@@ -407,6 +407,9 @@ describe('settings and health', () => {
     globalThis.fetch = (async () => new Response('', { status: 503 })) as any;
     await tick(env).finally(() => (globalThis.fetch = f));
     const health = () => new Client(env).get('/api/health');
+    await env.DB.prepare("UPDATE sources SET last_success_at = ? WHERE connector != 'manual'")
+      .bind(new Date().toISOString())
+      .run();
     const a = await health();
     expect(a.json).toMatchObject({ ok: true, schedule: { on_time: true } });
     expect(a.json.problems).toContain('steps failing');

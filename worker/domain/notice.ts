@@ -17,9 +17,10 @@ import { findPlaces } from '../../shared/countries';
 import { requirementsSchema, type Requirements } from '../../shared/schemas';
 import { costOf, estimateTokens, reserveSpend, settleSpend } from '../lib/aiBudget';
 import { log } from '../lib/util';
+import { zonedToUtc } from '../../shared/zoned';
 import { DEFAULT_ASSISTANT_MODEL } from './assistant';
 import { extractRequirements } from './ingestion/extract';
-import { COUNTRY_TZ, zonedToUtc } from './ingestion/normalize';
+import { COUNTRY_TZ } from './ingestion/normalize';
 import { canonicalCountry } from './matching/common';
 
 export type Notice = {
@@ -263,7 +264,8 @@ export async function readNotice(
   if (!useAi || !env.DEEPSEEK_API_KEY) return basic;
   const body = text.slice(0, MAX_CHARS);
   const reserve = costOf(estimateTokens(body.length + PROMPT.length), 2500);
-  if (!(await reserveSpend(env, 'notice', reserve))) return basic;
+  const month = await reserveSpend(env, 'notice', reserve);
+  if (!month) return basic;
   let spent = 0;
   try {
     const res = await fetcher(
@@ -295,7 +297,7 @@ export async function readNotice(
     log('warn', 'notice.ai_failed', { error: String((e as Error).message ?? e).slice(0, 120) });
     return basic;
   } finally {
-    await settleSpend(env, 'notice', reserve, spent);
+    await settleSpend(env, month, 'notice', reserve, spent);
   }
 }
 

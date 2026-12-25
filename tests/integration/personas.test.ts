@@ -33,7 +33,7 @@ beforeAll(async () => {
   env = await createEnv();
   const admin = await signup(env, 'admin@example.test', 'Admin');
   for (const f of FIXTURE_OPPORTUNITIES) {
-    const r = await admin.post('/api/admin/opportunities', f.input);
+    const r = await admin.post('/api/admin/opportunities', { ...f.input, requirements_checked: true });
     expect(r.status, `${f.key}: ${JSON.stringify(r.json)}`).toBe(201);
     ids.set(f.key, r.json.id);
   }

@@ -32,9 +32,18 @@ export async function sweepFiles(env: Env, now = new Date(), max = 50) {
       .all<{ storage_key: string }>()
   ).results;
   const store = documentStore(env);
-  for (const r of rows) {
-    await store.delete(r.storage_key);
-    await env.DB.prepare('DELETE FROM file_deletions WHERE storage_key = ?').bind(r.storage_key).run();
-  }
-  return { removed: rows.length };
+  let failed = 0;
+  for (const { storage_key: key } of rows)
+    try {
+      await store.delete(key);
+      await env.DB.prepare('DELETE FROM file_deletions WHERE storage_key = ?').bind(key).run();
+    } catch (e) {
+      // To the back of the queue: one file that cannot be deleted must not keep the others.
+      failed++;
+      log('warn', 'files.delete_failed', { error: String((e as Error).message ?? e).slice(0, 120) });
+      await env.DB.prepare('UPDATE file_deletions SET created_at = ? WHERE storage_key = ?')
+        .bind(nowIso(now), key)
+        .run();
+    }
+  return { removed: rows.length - failed, failed };
 }

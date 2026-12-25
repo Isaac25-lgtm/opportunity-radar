@@ -62,14 +62,14 @@ assistantRoutes.post('/chat', async (c) => {
     system.length +
     input.messages.slice(-ASSISTANT_LIMITS.historyTurns).reduce((n, m) => n + m.content.length, 0);
   const reserve = costOf(estimateTokens(sent), ASSISTANT_LIMITS.replyTokens);
-  if (!(await reserveSpend(c.env, 'assistant', reserve)))
-    return text(helpAnswer(input.messages[input.messages.length - 1].content));
+  const month = await reserveSpend(c.env, 'assistant', reserve);
+  if (!month) return text(helpAnswer(input.messages[input.messages.length - 1].content));
 
   let upstream: ReadableStream<Uint8Array>;
   try {
     upstream = await callDeepSeek(c.env, system, input.messages);
   } catch (e) {
-    await settleSpend(c.env, 'assistant', reserve, 0);
+    await settleSpend(c.env, month, 'assistant', reserve, 0);
     // Message text is never logged.
     const status = e instanceof AssistantUpstreamError ? e.status : 0;
     log('warn', 'assistant.upstream_failed', { status, error: status ? undefined : String(e).slice(0, 200) });
@@ -77,6 +77,7 @@ assistantRoutes.post('/chat', async (c) => {
       throw new HttpError(429, 'assistant_busy', 'The assistant is busy. Please try again in a minute.');
     throw unavailable();
   }
-  const settle = (used: number) => c.executionCtx.waitUntil(settleSpend(c.env, 'assistant', reserve, used));
+  const settle = (used: number) =>
+    c.executionCtx.waitUntil(settleSpend(c.env, month, 'assistant', reserve, used));
   return text(upstream.pipeThrough(sseToText((i, o) => settle(costOf(i, o)))));
 });
