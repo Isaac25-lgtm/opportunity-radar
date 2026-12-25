@@ -5,7 +5,7 @@ import { sessionMiddleware } from './lib/auth';
 import { z } from 'zod';
 import { HttpError, body } from './lib/http';
 import { csrfMiddleware, rateLimit, securityHeaders } from './lib/security';
-import { setConfig } from './lib/store';
+import { setConfig, planMiddleware } from './lib/store';
 import { log, newId, nowIso } from './lib/util';
 import { adminRoutes } from './routes/admin';
 import { accountRoutes } from './routes/account';
@@ -41,6 +41,7 @@ import { health } from './lib/health';
 import { sweepFiles } from './lib/files';
 import { loadRates, refreshRates } from './lib/rates';
 import { rereadStored } from './domain/ingestion/reread';
+import { runTrials } from './domain/payments/trials';
 import { expireStalePayments } from './domain/payments/service';
 
 export const app = new Hono<AppEnv>().basePath('/api');
@@ -55,6 +56,7 @@ app.get('/health', async (c) => {
 
 app.use('*', sessionMiddleware);
 app.use('*', csrfMiddleware);
+app.use('*', planMiddleware);
 
 /** Public transparency data: what sources exist and how fresh they are. */
 app.get('/public/sources', async (c) => {
@@ -198,6 +200,7 @@ export async function tick(env: Env, now = new Date()) {
     ['drain', () => drainTasks(env, { now })],
     ['expire', () => expireOpportunities(env, now)],
     ['reread', () => rereadStored(env, now)],
+    ['trials', () => runTrials(env, now)],
     ['alerts', () => processMatchAlerts(env, now)],
     ['reminders', () => processReminders(env, now)],
     ['popups', () => sendPopUps(env, now)],

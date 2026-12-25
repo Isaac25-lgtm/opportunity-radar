@@ -1,3 +1,4 @@
+import { MEMBER } from '../../lib/trial';
 import { toZonedInput } from '../../../shared/zoned';
 import type { Env } from '../../env';
 import { requirementsSchema } from '../../../shared/schemas';
@@ -679,7 +680,7 @@ function tellFollowers(env: Env, oppId: string, title: string, body: string, key
            UNION SELECT user_id FROM applications WHERE opportunity_id = ?4 AND deleted_at IS NULL
              AND status IN ('interested','preparing')) who
      LEFT JOIN notification_prefs np ON np.user_id = who.user_id
-     WHERE ${WANTS('status_change')}`,
+     WHERE ${WANTS('status_change')} AND ${MEMBER('who.user_id', '?6')}`,
   ).bind(title, body, `/app/opportunities/${oppId}`, oppId, key, ts);
 }
 

@@ -12,7 +12,7 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
       ],
       [
         'Can I have more than one profile?',
-        'Yes, one of each type per account. Your plan decides which ones are matched: Free and Jobs cover a career profile, Jobs & Scholarships adds an academic profile, and Complete adds a business profile for tenders and contracts.',
+        'Yes, one of each type per account. Your plan decides which ones are matched: Jobs covers a career profile, Jobs & Scholarships adds an academic profile, and Complete adds a business profile for tenders and contracts. The free trial includes all three.',
       ],
       [
         'Why do you ask for my nationality?',
@@ -29,7 +29,7 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
       ],
       [
         'How do I download my CV?',
-        'Open the CV, then use “Download PDF”. This opens your browser’s print dialog — choose “Save as PDF”. If you cancel the dialog, or print the same unchanged CV again within a day, it still counts as one export. Word export is included in every paid plan.',
+        'Open the CV, then use “Download PDF”. This opens your browser’s print dialog — choose “Save as PDF”. If you cancel the dialog, or print the same unchanged CV again within a day, it still counts as one export. Word export is included in every plan and in the free trial.',
       ],
       [
         'Can I get an ordinary CV with no colour?',
@@ -37,7 +37,7 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
       ],
       [
         'Can I write a cover letter for a job that is not listed here?',
-        'Yes, on every paid plan. Open CVs, choose the Cover letters tab, then “Write a letter”. Type the role and organisation and paste the notice if you have it. The letter uses only the facts in your CV, and you can edit it and download it as PDF or Word.',
+        'Yes, on every plan and in the free trial. Open CVs, choose the Cover letters tab, then “Write a letter”. Type the role and organisation and paste the notice if you have it. The letter uses only the facts in your CV, and you can edit it and download it as PDF or Word.',
       ],
       [
         'Can I restore an older version?',
@@ -77,6 +77,10 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
   [
     'Payments',
     [
+      [
+        'How does the free trial work?',
+        'Every new account starts with 7 days free, with everything included: jobs, scholarships and tenders. The 7 days start to count once online payments are open; until then everything stays free. We tell you two days before your trial ends. If you do not choose a plan, nothing is deleted: you can still see, download and delete everything you made, but matching, alerts and editing stop.',
+      ],
       [
         'How do I pay?',
         'Choose a plan on the Billing page. Payments are processed by our payment provider; your plan activates only after the provider confirms the payment to our server.',

@@ -82,7 +82,7 @@ export default function Users() {
                 <StatusPill s={u.status} />
               </Td>
               <Td>{u.profiles}</Td>
-              <Td>{u.plan ?? 'Free'}</Td>
+              <Td>{u.plan}</Td>
               <Td>{fmtDate(u.created_at)}</Td>
               <Td className="space-x-1 whitespace-nowrap text-right">
                 {u.id !== me.user?.id && (

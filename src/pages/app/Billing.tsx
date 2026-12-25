@@ -1,3 +1,4 @@
+import { trialText } from '../../../shared/entitlements';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatLimit } from '../../../shared/entitlements';
@@ -99,23 +100,33 @@ export default function Billing() {
         <section className="card p-6">
           <p className="text-sm text-ink-500">Current plan</p>
           <p className="text-2xl font-semibold">{plan.name}</p>
-          {plan.period_end ? (
-            <p className="text-sm text-ink-500">Active until {fmtDate(plan.period_end)}</p>
-          ) : (
-            <p className="text-sm text-ink-500">Free forever</p>
+          {plan.period_end && <p className="text-sm text-ink-500">Active until {fmtDate(plan.period_end)}</p>}
+          {plan.on_trial && (
+            <p className="mt-1 text-sm text-ink-500">
+              {plan.trial_ends
+                ? `Your free trial includes everything until ${fmtDate(plan.trial_ends)}.`
+                : trialText(false)}
+            </p>
+          )}
+          {plan.read_only && (
+            <p className="mt-1 text-sm text-ink-500">
+              You can still see, download and delete everything you made. Choose a plan to go on.
+            </p>
           )}
           {later.map((l: any) => (
             <p key={l.name} className="mt-1 text-sm text-ink-500">
               Then {l.name}, already paid, from {fmtDate(l.starts)} to {fmtDate(l.ends)}
             </p>
           ))}
-          <div className="mt-5 space-y-3">
-            {meter('Profiles', usage.profiles, e.max_profiles)}
-            {meter('CVs', usage.cvs, e.max_cvs)}
-            {meter('CV exports this month', usage.cv_exports, e.cv_exports_per_month)}
-            {meter('Documents', usage.documents, e.max_documents)}
-            {meter('Tracked applications', usage.tracked, e.max_tracked)}
-          </div>
+          {!plan.read_only && (
+            <div className="mt-5 space-y-3">
+              {meter('Profiles', usage.profiles, e.max_profiles)}
+              {meter('CVs', usage.cvs, e.max_cvs)}
+              {meter('CV exports this month', usage.cv_exports, e.cv_exports_per_month)}
+              {meter('Documents', usage.documents, e.max_documents)}
+              {meter('Tracked applications', usage.tracked, e.max_tracked)}
+            </div>
+          )}
         </section>
         <section className="space-y-3">
           {plans.data.plans
@@ -153,8 +164,9 @@ export default function Billing() {
             ))}
           <p className="text-xs text-ink-500">
             Your plan activates only after the payment provider confirms payment to our server. Plans do not
-            renew automatically. If you move to a bigger plan, it starts at once and the days left on your
-            current plan are kept for afterwards. You pay in US dollars
+            renew automatically. A month starts on the day you pay, also during the free trial. If you move to
+            a bigger plan, it starts at once and the days left on your current plan are kept for afterwards.
+            You pay in US dollars
             {currency !== 'USD' && `; amounts in ${currency} are approximate`}.
           </p>
         </section>

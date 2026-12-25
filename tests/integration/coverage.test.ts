@@ -15,7 +15,7 @@ import { upsertItems } from '../../worker/domain/ingestion/pipeline';
 import { rereadStored } from '../../worker/domain/ingestion/reread';
 import { mapRemotive } from '../../worker/domain/ingestion/connectors/jobs';
 import { localToUtc } from '../../worker/domain/ingestion/normalize';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 
 let env: TestEnv;
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
@@ -370,7 +370,8 @@ describe('digests', () => {
 
 describe('when a paid plan ends', () => {
   it('sends weekly digests to someone who had chosen instant alerts, instead of nothing', async () => {
-    const [, uid] = await member('lapsed@example.test');
+    const [c, uid] = await member('lapsed@example.test');
+    await endTrial(env, c, 'small');
     await env.DB.prepare("UPDATE notification_prefs SET frequency = 'instant' WHERE user_id = ?")
       .bind(uid)
       .run();

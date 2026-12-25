@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processMatchAlerts, processReminders, sendDeliveries } from '../../worker/domain/alerts';
 import { newId } from '../../worker/lib/util';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 
 let env: TestEnv;
 const NOW = new Date();
@@ -74,8 +74,9 @@ beforeAll(async () => {
 afterAll(async () => env.__dispose());
 
 describe('profiles and entitlements', () => {
-  it('creates, edits and deletes a career profile; the free plan covers jobs only', async () => {
+  it('creates, edits and deletes a career profile; a small plan covers jobs only', async () => {
     const c = await signup(env, 'p1@example.test');
+    await endTrial(env, c, 'small');
     const r = await c.put('/api/profiles/career', { data: careerData });
     expect(r.status).toBe(201);
     expect(r.json.completeness).toBeGreaterThan(50);
@@ -88,7 +89,7 @@ describe('profiles and entitlements', () => {
     expect(academic.json.error.details).toMatchObject({
       feature: 'profile_types',
       profile_type: 'academic',
-      plan: 'free',
+      plan: 'small',
       upgrade_plan: 'pro',
     });
     expect((await c.del('/api/profiles/career')).status).toBe(200);
@@ -103,6 +104,7 @@ describe('profiles and entitlements', () => {
   it('each paid plan unlocks its segment: Jobs, Jobs & Scholarships, Complete', async () => {
     const subscribe = async (c: Awaited<ReturnType<typeof signup>>, planId: string) => {
       const me = await c.get('/api/auth/me');
+      await endTrial(env, c);
       await env.DB.prepare(
         "INSERT INTO subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?, ?, ?)",
       )
@@ -197,6 +199,7 @@ describe('documents (private storage)', () => {
 describe('opportunity feed, saving and tracking', () => {
   it('preserves full browsing with an academic profile after paid access ends', async () => {
     const c = await signup(env, 'downgrade-feed@example.test');
+    await endTrial(env, c);
     const user = (await c.get('/api/auth/me')).json.user;
     await env.DB.prepare(
       "INSERT INTO profiles (id, user_id, type, title, data, completeness, created_at, updated_at) VALUES ('retained-profile', ?, 'academic', 'Academic', '{}', 20, ?, ?)",
@@ -240,24 +243,6 @@ describe('opportunity feed, saving and tracking', () => {
     const detail = await c.get(`/api/opportunities/${good}`);
     expect(detail.json.matches[0]).toMatchObject({ profile_type: 'career', eligibility: 'eligible' });
     expect(detail.json.opportunity.source_url).toContain('example.org');
-  });
-
-  it('keeps consultancy listings browsable while reserving their matches for paid accounts', async () => {
-    const c = await signup(env, 'free-consultancy@example.test');
-    await c.put('/api/profiles/career', { data: careerData });
-    const id = await addOpp({ category: 'consultancy' });
-    const feed = await c.get('/api/opportunities?view=career&category=consultancy');
-    expect(feed.json.items.find((item: any) => item.id === id)).toMatchObject({
-      match: null,
-      upgrade_plan: 'Jobs',
-    });
-    expect(
-      (await c.get('/api/opportunities?view=career&category=consultancy&min_score=1')).json.items,
-    ).toHaveLength(0);
-    expect((await c.get('/api/opportunities/' + id)).json.matches[0]).toMatchObject({
-      gated: 'plan_segment',
-      upgrade_plan: 'Jobs',
-    });
   });
 
   it('saves, dismisses and hides dismissed items from the feed', async () => {
@@ -396,6 +381,7 @@ describe('alerts and notifications', () => {
 
   it('refuses alert frequencies the plan does not include', async () => {
     const c = await signup(env, 'n2@example.test');
+    await endTrial(env, c, 'small');
     const r = await c.put('/api/notifications/prefs', {
       email_enabled: true,
       in_app_enabled: true,
@@ -507,6 +493,7 @@ describe('CV builder API', () => {
 
   it('creates from profile, autosaves, versions, restores, exports within plan limits and tailors', async () => {
     const c = await signup(env, 'cv1@example.test', 'CV Person');
+    await endTrial(env, c, 'small');
     await c.put('/api/profiles/career', { data: careerData });
     const cv = await c.post('/api/cvs', { title: 'Main', from: 'profile' });
     expect(cv.status).toBe(201);
@@ -521,7 +508,7 @@ describe('CV builder API', () => {
     await c.post(`/api/cvs/${cv.json.id}/versions/1/restore`);
     expect((await c.get(`/api/cvs/${cv.json.id}`)).json.cv.data.summary).not.toBe('Changed summary');
     expect((await c.get(`/api/cvs/${cv.json.id}/versions`)).json.versions.length).toBeGreaterThanOrEqual(3);
-    // Free plan: second CV refused, DOCX refused, PDF allowed 5 times
+    // Small plan: second CV refused, DOCX refused, PDF allowed 5 times
     expect((await c.post('/api/cvs', { title: 'Second' })).status).toBe(402);
     expect((await c.post(`/api/cvs/${cv.json.id}/export`, { format: 'docx' })).status).toBe(402);
     const edited = () =>

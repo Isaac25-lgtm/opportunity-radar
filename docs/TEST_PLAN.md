@@ -2,7 +2,7 @@
 
 ## Current practice (24 December 2026)
 
-The owner asks for **no local servers**. `npx vitest run` covers unit and integration tests on Node's in-memory SQLite (593 passing).
+The owner asks for **no local servers**. `npx vitest run` covers unit and integration tests on Node's in-memory SQLite (597 passing).
 Everything else is checked on a preview URL, then on production in Chrome, with throwaway accounts that are deleted after. The
 Playwright suite is kept but was not run for this release.
 
@@ -60,7 +60,7 @@ entitlements unlocked server-side; failed and cancelled; late failure cannot dow
 currency mismatch never activates; other users cannot drive a checkout; Pesapal IPN wrong secret → 403 and unknown
 order acknowledged without change; mock provider refused in production; Pesapal adapter request/response contract.
 Admin: SSRF-unsafe source refused, source creation/enabling audited, curated listing with HTML stripped, duplicate
-refused, reject hides from public, approve, merge; plan price change visible publicly, free plan price fixed, config
+refused, reject hides from public, approve, merge; plan price change visible publicly, a price of 0 refused, config
 bounds, environment check without values, non-admins refused, admins cannot self-demote.
 
 ### End-to-end (`tests/e2e/app.spec.ts`)

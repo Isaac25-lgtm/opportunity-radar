@@ -66,7 +66,6 @@ function PlanCard({ p, onSaved }: { p: any; onSaved: () => void }) {
             step="0.01"
             value={toMajor(f.price_minor, f.currency)}
             onChange={(e) => setF({ ...f, price_minor: toMinor(Number(e.target.value), f.currency) })}
-            disabled={p.code === 'free'}
           />
           <TextInput
             label="Currency"

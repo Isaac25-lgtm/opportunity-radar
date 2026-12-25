@@ -261,7 +261,7 @@ export function SignUp() {
   };
   return (
     <Shell
-      title="Create your free account"
+      title="Start your free trial"
       subtitle={
         <>
           Already registered?{' '}

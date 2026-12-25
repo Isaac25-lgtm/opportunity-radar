@@ -46,5 +46,7 @@ JSON columns hold text validated by the zod schemas in `shared/`.
   notifications, matches and sessions, and anonymises the user row. Payment rows are kept for accounting.
 - Migration 0013: one active tracker entry per person and listing, and triggers (`closed_account_*`) that ignore any new row for a
   deleted account. A new table with `user_id` needs its own trigger.
+- Migration 0014 removes the plan that cost nothing. `system_config` key `trial.from` holds the moment free trials began to count; the
+  schedule sets it when payments open and deletes it when they close.
 - Seed data (`0002_reference_data.sql`) contains plans, the source registry and configuration only — no users and no
   opportunities. Nothing is ever shown as live unless it came from a source or an administrator.

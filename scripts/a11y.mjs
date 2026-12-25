@@ -1,11 +1,12 @@
 /**
  * Accessibility check of a deployed site (WCAG 2.2 A and AA) with axe-core and the Chrome on this computer.
  *
- *   node scripts/a11y.mjs https://<preview or production address>
+ *   node scripts/a11y.mjs https://<preview or production address> [part/parts]
  *
  * Checks the public pages, then signs up a throwaway account, checks the member pages and deletes the account.
  * For each page, at computer and phone width: axe rules, sideways scrolling at 320 px (400% zoom), and
  * whether every stop of the Tab key has a visible focus ring. Exits with 1 when anything is found.
+ * "1/3", "2/3" and "3/3" together check everything, and can run side by side.
  */
 /* global document, window, getComputedStyle, innerWidth, innerHeight */
 import { randomBytes } from 'node:crypto';
@@ -21,6 +22,11 @@ const PUBLIC =
   '/ /cv-builder /templates /how-it-works /pricing /help /contact /privacy /terms /accessibility /sources /opportunities /signin /signup /forgot-password /no-such-page';
 const MEMBER =
   '/app /app/onboarding /app/profiles /app/profiles/career /app/profiles/academic /app/profiles/business /app/opportunities /app/saved /app/tracker /app/check /app/cvs /app/cvs/import /app/documents /app/notifications /app/settings /app/billing';
+
+const [part, parts] = (process.argv[3] ?? '1/1').split('/').map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error('Give the part as 1/3, 2/3 or 3/3.');
+let turn = 0;
+const mine = () => turn++ % parts === part - 1;
 
 let problems = 0;
 const seen = new Set();
@@ -115,6 +121,7 @@ async function load(path) {
 }
 
 async function check(path) {
+  if (!mine()) return;
   await page.setViewportSize({ width: 1280, height: 800 });
   if (!(await load(path))) return;
   await runAxe(path);
@@ -131,6 +138,7 @@ async function check(path) {
  * returns to the button. `find` is a CSS or text locator; the first visible match is pressed with the keyboard.
  */
 async function open(path, find, { width = 1280, dialog = true } = {}) {
+  if (!mine()) return;
   const name = `${path} > ${find}`;
   await page.setViewportSize({ width, height: 800 });
   if (!(await load(path))) return;
@@ -158,6 +166,7 @@ async function open(path, find, { width = 1280, dialog = true } = {}) {
 
 /** A page change inside the site has to be announced, and the focus has to follow. */
 async function pageChange() {
+  if (!mine()) return;
   await page.setViewportSize({ width: 1280, height: 800 });
   if (!(await load('/'))) return;
   await page.keyboard.press('Tab');
@@ -250,5 +259,6 @@ try {
   }
   await browser.close();
 }
+console.log(`Part ${part} of ${parts}, out of ${turn} checks`);
 console.log(problems ? `${problems} problems (${seen.size} different)` : 'No problems found');
 process.exit(problems ? 1 : 0);

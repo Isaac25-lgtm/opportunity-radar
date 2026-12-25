@@ -10,10 +10,10 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
-| Live Worker version | `a74a21cd-ceb1-42b5-b782-de90c9a0b58c` at 100%                                                           |
-| Rollback version    | `81c3ee81-33db-4a5f-be7a-311aae3458b8`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
-| Migrations          | `0001` to `0013` applied to production, all additive                                                     |
-| Tests               | 593 passing (Vitest). They need no local server: `npx vitest run`                                        |
+| Live Worker version | `31c8a656-ccb0-471d-90e0-31f70a06e734` at 100%                                                           |
+| Rollback version    | `a74a21cd-ceb1-42b5-b782-de90c9a0b58c`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Migrations          | `0001` to `0014` applied to production, all additive                                                     |
+| Tests               | 597 passing (Vitest). They need no local server: `npx vitest run`                                        |
 | Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
 
 ## 2. What the owner asked for in December
@@ -135,7 +135,7 @@ An outside audit of `13bfb59` was checked against the code. These were real and 
 - A signed-in person's currency never comes from what was chosen on that computer while signed out.
 - Daily and weekly match pop-ups keep their pace when a deadline pops up earlier.
 - No new-match alert for a dismissed listing; dismissing also clears one that is waiting.
-- "Check a notice" follows the same plan rules as the feed (Free matches jobs, internships and graduate programmes only).
+- "Check a notice" follows the same plan rules as the feed (kinds outside the plan are not matched).
 - `GET /api/health` answers 503 when the database is down or the 15-minute schedule has not run for 50 minutes, and gives the number
   of steps that failed in the last run. Point an uptime monitor at it.
 
@@ -216,11 +216,24 @@ where recognised; the Privacy page says that this is not complete.
 open until its closing date. The second half of round two (sign-in, limits, connectors, search, matching, pages, texts) stopped at the
 Codex usage limit without findings.
 
+## 4h. The free trial replaces the $0 plan
+
+The owner's decisions on 25 December 2026: no plan that costs nothing; seven days with **everything**; then **read-only** without a plan;
+the days count **only once people can pay**; later, the card should be charged automatically when the trial ends (not built, see
+KNOWN_LIMITATIONS: Pesapal must first confirm that a first charge can be delayed).
+
+- `worker/lib/trial.ts`: `ON_TRIAL` and `MEMBER` are the SQL rules. **Anything that sends matches, alerts or reminders must use `MEMBER`.**
+- `worker/domain/payments/trials.ts`: step `trials` of the schedule. It sets `trial.from` when payments open, deletes it when they close, and
+  tells people when the days start, two days before the end, and at the end.
+- `userPlan` in `worker/lib/store.ts` returns `trial`, `none` (read-only) or the paid plan. Paying during the trial keeps everything until it ends.
+- `planMiddleware` refuses new work with 402 when read-only. Downloads, deletions, settings and payment stay open.
+- Tests: `tests/integration/trial.test.ts`. `endTrial(env, client, plan?)` in `helpers.ts` puts a test person after the trial.
+
 ## 5. How it was checked
 
 | Check                                                                                                                | Result                                                                                           |
 | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 593 passed; clean                                                                                |
+| Vitest, typecheck (both configs), ESLint, Prettier                                                                   | 597 passed; clean                                                                                |
 | Smoke run on the preview URL of the live version                                                                     | All passed; its accounts were deleted                                                            |
 | Chrome on the live site, computer width                                                                              | All public and signed-in pages, filters, profiles, tracker, CVs, letters with real AI, assistant |
 | Chrome on the live site, phone width (398 px), 29 pages                                                              | No sideways scrolling, no script errors                                                          |
@@ -373,7 +386,6 @@ For the next engineer:
 
 | Code    | Name                | Price | `profile_types`                 |
 | ------- | ------------------- | ----- | ------------------------------- |
-| `free`  | Free                | $0    | career                          |
 | `basic` | Jobs                | $10   | career                          |
 | `pro`   | Jobs & Scholarships | $15   | career, academic (Most popular) |
 | `elite` | Complete            | $25   | career, academic, business      |

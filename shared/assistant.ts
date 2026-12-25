@@ -15,7 +15,7 @@ export const SUGGESTED_QUESTIONS = [
 
 const PLAN_QUESTIONS = [
   'Which plan is right for me?',
-  'What do I get on the Free plan?',
+  'How does the free trial work?',
   'Which plan do I need for scholarships?',
   'Which plan covers tenders for my company?',
   'How do I pay, and does my plan renew automatically?',
@@ -34,7 +34,7 @@ const DETAIL_QUESTIONS = [
   'How do I track this application?',
 ];
 const SIGN_IN_QUESTIONS = [
-  'Is it free to sign up?',
+  'How does the free trial work?',
   'Can I sign in with Google?',
   'What happens after I sign up?',
   'How is my personal data used?',
@@ -50,7 +50,7 @@ export const PAGE_SUGGESTIONS: Array<[RegExp, string[]]> = [
     [
       'What is Opportunity Radar?',
       'How does matching work?',
-      'Is it free to start?',
+      'How does the free trial work?',
       'Can I search in specific countries?',
       'Which plan is right for me?',
     ],

@@ -5,7 +5,7 @@ import { upsertItems } from '../../worker/domain/ingestion/pipeline';
 import { sweepFiles } from '../../worker/lib/files';
 import { setConfig } from '../../worker/lib/store';
 import { tick } from '../../worker/index';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -213,6 +213,7 @@ describe('files, CVs and the tracker', () => {
 
   it('never keeps a CV without its first version', async () => {
     const c = await signup(env, 'atomic@example.test');
+    await endTrial(env, c, 'small');
     const uid = await idOf(c);
     await env.DB.prepare(
       "CREATE TRIGGER no_versions BEFORE INSERT ON cv_versions BEGIN SELECT RAISE(ABORT, 'down'); END",

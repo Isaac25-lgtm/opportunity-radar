@@ -6,6 +6,7 @@ import { HttpError, body } from '../lib/http';
 import { rateLimit } from '../lib/security';
 import { getConfig, userPlan } from '../lib/store';
 import { log } from '../lib/util';
+import { paymentsOpen } from '../domain/payments/trials';
 import { paymentProvider } from '../domain/payments/providers';
 import { googleConfigured } from './oauth';
 import {
@@ -49,6 +50,7 @@ assistantRoutes.post('/chat', async (c) => {
   const system = buildSystemPrompt(plans, {
     path: input.path,
     signedIn: !!user,
+    paymentsOpen: await paymentsOpen(c.env),
     planName: user ? (await userPlan(c.env, user.id)).name : null,
     paymentsLive: !!provider?.live && paymentsOn,
     googleSignIn: googleConfigured(c.env),

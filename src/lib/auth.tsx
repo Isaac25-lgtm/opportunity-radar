@@ -16,7 +16,15 @@ export type Me = {
     onboarded_at: string | null;
     created_at: string;
   } | null;
-  plan?: { code: string; name: string; entitlements: Entitlements; period_end: string | null };
+  plan?: {
+    code: string;
+    name: string;
+    entitlements: Entitlements;
+    period_end: string | null;
+    on_trial: boolean;
+    trial_ends: string | null;
+    read_only: boolean;
+  };
   profiles?: Array<{ type: 'career' | 'academic' | 'business'; completeness: number }>;
   unread?: number;
 };

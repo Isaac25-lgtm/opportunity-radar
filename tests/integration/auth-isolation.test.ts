@@ -12,7 +12,7 @@ describe('authentication', () => {
     const c = await signup(env, 'alice@example.test', 'Alice Nakato');
     let me = await c.get('/api/auth/me');
     expect(me.json.user.email).toBe('alice@example.test');
-    expect(me.json.plan.code).toBe('free');
+    expect(me.json.plan.code).toBe('trial');
     await c.post('/api/auth/signout');
     me = await c.get('/api/auth/me');
     expect(me.json.user).toBeNull();

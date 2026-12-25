@@ -9,7 +9,7 @@ import { rememberRates } from '../../worker/lib/rates';
 import { appendFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FIXTURE_OPPORTUNITIES, PERSONAS, type Persona } from '../fixtures/personas';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 
 let env: TestEnv;
 const ids = new Map<string, string>(); // fixture key -> opportunity id
@@ -46,6 +46,7 @@ describe.each(PERSONAS.map((p) => [p.name, p] as const))('%s', (_name, persona) 
 
   beforeAll(async () => {
     c = await signup(env, persona.email, persona.name);
+    await endTrial(env, c);
     await subscribe(c, persona.plan);
     const r = await c.put(`/api/profiles/${persona.profileType}`, { data: persona.profile });
     expect(r.status, JSON.stringify(r.json)).toBe(201);

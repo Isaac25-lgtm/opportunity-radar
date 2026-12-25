@@ -72,7 +72,7 @@ export default function CvBuilderLanding() {
             [
               Download,
               'Download anywhere',
-              'Export to PDF from any plan; Word (.docx) export is included in every paid plan.',
+              'Export to PDF and Word (.docx) on every plan and in the free trial.',
             ],
           ].map(([I, t, d]) => {
             const Icon = I as typeof Eye;

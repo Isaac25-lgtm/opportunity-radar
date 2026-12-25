@@ -21,17 +21,27 @@ export const entitlementsSchema = z.object({
 });
 export type Entitlements = z.infer<typeof entitlementsSchema>;
 
-export const FREE_ENTITLEMENTS: Entitlements = {
-  profile_types: ['career'],
-  max_profiles: 1,
-  max_cvs: 1,
-  cv_exports_per_month: 5,
-  docx_export: false,
+/** Days free at the start, with everything included. See worker/lib/trial.ts for when they count from. */
+export const TRIAL_DAYS = 7;
+
+/** How the free trial works, as things stand today. */
+export const trialText = (open: boolean) =>
+  open
+    ? `Every new account starts with ${TRIAL_DAYS} days free, with everything included.`
+    : `Everything is free until online payments open. You then get ${TRIAL_DAYS} more days before you choose a plan.`;
+
+/** After the free trial, without a plan: see, download and delete, nothing new. */
+export const NO_PLAN: Entitlements = {
+  profile_types: [],
+  max_profiles: 0,
+  max_cvs: 0,
+  cv_exports_per_month: -1,
+  docx_export: true,
   cv_tailoring: false,
   cover_letters: false,
-  max_tracked: 10,
+  max_tracked: 0,
   alert_frequencies: ['weekly'],
-  max_documents: 3,
+  max_documents: 0,
   ai_requests_per_month: 0,
 };
 
@@ -58,10 +68,6 @@ export const SEGMENT_LABELS: Record<ProfileType, string> = {
 
 export function allowsProfileType(e: Entitlements, type: ProfileType): boolean {
   return e.profile_types.includes(type);
-}
-
-export function allowsMatchCategory(planCode: string, category: string): boolean {
-  return planCode !== 'free' || ['job', 'internship', 'graduate_programme'].includes(category);
 }
 
 export function withinLimit(limit: number, used: number): boolean {

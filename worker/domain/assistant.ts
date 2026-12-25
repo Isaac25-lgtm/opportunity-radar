@@ -5,6 +5,7 @@
  * the only context sent is the page path, whether the person is signed in, and their plan name. Plans and
  * prices are read from the database for every conversation, so answers follow admin changes immediately.
  */
+import { trialText } from '../../shared/entitlements';
 import type { Env } from '../env';
 import {
   CATEGORY_LABELS,
@@ -37,6 +38,8 @@ export type AssistantContext = {
   path: string;
   signedIn: boolean;
   planName: string | null;
+  /** People can pay, so free trials are running out. */
+  paymentsOpen: boolean;
   paymentsLive: boolean;
   googleSignIn: boolean;
 };
@@ -54,7 +57,7 @@ const PAGES: Array<[string, string]> = [
   ['/privacy', 'Privacy notice'],
   ['/terms', 'Terms of use'],
   ['/accessibility', 'Accessibility statement: keyboard and screen-reader use, and how to report a barrier'],
-  ['/signup', 'Create a free account'],
+  ['/signup', 'Create an account and start the free trial'],
   ['/signin', 'Sign in'],
   ['/app', 'Dashboard (signed in): top matches, deadlines, notifications'],
   ['/app/profiles', 'Profiles: career, academic and business'],
@@ -74,15 +77,11 @@ function planLines(plans: PlanRow[]): string {
   return plans
     .map((p) => {
       const e = entitlementsSchema.safeParse(parseJson(p.entitlements, {}));
-      const price = p.price_minor ? `${formatMoney(p.price_minor, p.currency)} per month` : 'free';
+      const price = `${formatMoney(p.price_minor, p.currency)} per month`;
       if (!e.success) return `- ${p.name} (${price}): ${p.description}`;
       const d = e.data;
       const n = (v: number, word: string) => (v < 0 ? `unlimited ${word}` : `${v} ${word}`);
-      // Free matches only some career categories (see allowsMatchCategory).
-      const matches =
-        p.code === 'free'
-          ? 'jobs, internships and graduate programmes'
-          : d.profile_types.map((t) => SEGMENT_LABELS[t]).join(', ');
+      const matches = d.profile_types.map((t) => SEGMENT_LABELS[t]).join(', ');
       const extras = [
         `matches ${matches}`,
         n(d.max_profiles, 'profile(s)'),
@@ -151,7 +150,7 @@ ${Object.values(ELIGIBILITY_LABELS)
 0 to 100. 70 and above: a strong fit, worth applying. 40 to 69: a partial fit, read and decide. Below 40: probably not a fit. Blank: not enough profile information to score fairly. For careers, skills matter most; for scholarships, field of study; for companies, the services the buyer needs.
 
 ## Check a notice (private)
-At [Check a notice](/app/check) people paste a notice they found anywhere, or choose a PDF or Word file (read on their own device). They see whether they can apply, what is unclear, the closing time and the fit, and can track it or add the deadline to a calendar. Nothing is saved. Free accounts get a basic reading; paid plans include AI readings that show the exact passage behind each fact.
+At [Check a notice](/app/check) people paste a notice they found anywhere, or choose a PDF or Word file (read on their own device). They see whether they can apply, what is unclear, the closing time and the fit, and can track it or add the deadline to a calendar. Nothing is saved. The free trial and every plan include AI readings that show the exact passage behind each fact.
 
 ## Personal rules
 In the career profile, people can leave out places and employers and say where they may already work. In the academic profile, they can ask for full funding only and say which qualification they are still finishing. Listings that break these rules are never recommended or alerted, but can still be browsed. The business profile has no leave-out list: tenders outside the places the firm chose rank low and are not alerted at the usual setting, and the Where and Country filters narrow the list.
@@ -164,12 +163,12 @@ Live A4 preview, four templates (${Object.values(CV_TEMPLATE_LABELS)
     .map((t) => `${t.name}: ${t.blurb}`)
     .join(
       ' ',
-    )}). Start from a profile, from scratch, or import a PDF or Word CV (the file is read on the person's own device and is not uploaded; only the text read from it is sent to the server to split it into sections, and nothing is saved until they review and confirm). Automatic version history. PDF download via the browser's print dialog; Word export on paid plans. Paid plans can make a tailored copy of a CV for a specific opportunity (it reorders existing content and lists matching and missing keywords) and write cover letters and motivation letters. A letter can be for a saved listing (Tailor, inside a CV) or for any role found elsewhere ([CVs and cover letters](/app/cvs), Cover letters tab, Write a letter). Letters come out as ordinary formal letters with no colour, with a live preview, PDF and Word. "Write it with AI" is optional and off by default. For an ordinary CV with no colour, choose the Plain template. You cannot write the CV or letter in this chat; point people to those pages. It never invents facts: anything missing is left as a [bracketed prompt] for the person to fill in.
+    )}). Start from a profile, from scratch, or import a PDF or Word CV (the file is read on the person's own device and is not uploaded; only the text read from it is sent to the server to split it into sections, and nothing is saved until they review and confirm). Automatic version history. PDF download via the browser's print dialog; Word export too. People can make a tailored copy of a CV for a specific opportunity (it reorders existing content and lists matching and missing keywords) and write cover letters and motivation letters. A letter can be for a saved listing (Tailor, inside a CV) or for any role found elsewhere ([CVs and cover letters](/app/cvs), Cover letters tab, Write a letter). Letters come out as ordinary formal letters with no colour, with a live preview, PDF and Word. "Write it with AI" is optional and off by default. For an ordinary CV with no colour, choose the Plain template. You cannot write the CV or letter in this chat; point people to those pages. It never invents facts: anything missing is left as a [bracketed prompt] for the person to fill in.
 
 ## Other features
 - Saved: a simple bookmark list of listings ([Saved](/app/saved)). Dismissed listings are hidden from your feed.
 - Tracker: follow each application or bid with its status (interested, preparing, applied, shortlisted, awarded and so on) and its deadline; reminders come three days before the deadline and again in the last 24 hours, as alerts ([Tracker](/app/tracker)).
-- Alerts: when new listings arrive, you are alerted about those you qualify or may qualify for and that score at or above your chosen minimum, at the frequency you choose (weekly on Free; daily or instant on paid plans). Alerts appear in the app under [Notifications](/app/notifications), where you also set frequency and minimum score. While the app is open, new alerts also show as a pop-up card for a few seconds. People can also turn on pop-ups for a phone or computer, so alerts arrive even when the site is closed: [Settings](/app/settings), Alerts, "Pop-ups on this device", then allow notifications when the browser asks. It is set separately on each device. On an iPhone or iPad they must first use Share, then "Add to Home Screen", and open it from there. If the browser is blocking them, they allow notifications for this site in the browser's site settings. Email alerts are not available yet, so never suggest switching email alerts on. No alert usually means nothing new matched, the score was below your minimum, or that kind of opportunity is not in your plan.
+- Alerts: when new listings arrive, you are alerted about those you qualify or may qualify for and that score at or above your chosen minimum, at the frequency you choose (weekly or daily; instant on the bigger plans and in the free trial). Alerts appear in the app under [Notifications](/app/notifications), where you also set frequency and minimum score. While the app is open, new alerts also show as a pop-up card for a few seconds. People can also turn on pop-ups for a phone or computer, so alerts arrive even when the site is closed: [Settings](/app/settings), Alerts, "Pop-ups on this device", then allow notifications when the browser asks. It is set separately on each device. On an iPhone or iPad they must first use Share, then "Add to Home Screen", and open it from there. If the browser is blocking them, they allow notifications for this site in the browser's site settings. Email alerts are not available yet, so never suggest switching email alerts on. No alert usually means nothing new matched, the score was below your minimum, or that kind of opportunity is not in your plan.
 - Documents: private storage for certificates, transcripts, company profiles and other supporting documents. Only the account owner can see them; they are never shared.
 - Profiles outside your plan are locked: you can see them, but you need to upgrade to fill them in and get matches.
 - Business profiles record registrations, certificates, yearly turnover, years in business and past contracts, because tenders often require them. Nothing is assumed: missing details make a tender "We need more details".
@@ -178,12 +177,13 @@ Live A4 preview, four templates (${Object.values(CV_TEMPLATE_LABELS)
 ## Currency
 Plans are priced and charged in US dollars. Visitors see US dollars in every country. Once a member chooses a country in their profile, the site also shows about how much that is in the currency of that country. They can pick another currency under "Currency" in [Settings](/app/settings) or at the bottom of public pages. Converted amounts are approximate and use daily rates. You do not know today's rate, so never convert an amount yourself.
 
-## Plans (current prices; browsing every listing is free on every plan; limits are enforced by the server)
+## Plans (current prices; browsing every listing is always free; limits are enforced by the server)
 ${planLines(plans)}
+Free trial: ${trialText(ctx.paymentsOpen)} No payment details are asked for and nothing is charged when it ends. Afterwards, without a plan, people can still see, download and delete what they made, but matching, alerts and editing stop until they choose a plan. There is no plan that costs nothing.
 ${
   ctx.paymentsLive
     ? 'Online payment is available on the Billing page. A plan activates only after the payment provider confirms payment. Each payment covers one month and does not renew automatically. Moving to a bigger plan starts it at once and keeps the days left on the current plan for afterwards; a smaller plan can be bought when the bigger one has ended.'
-    : 'Online payments are not switched on yet, so paid plans cannot be bought online at the moment. People can start on Free and use [Contact](/contact) if they need a paid plan now.'
+    : 'Online payments are not switched on yet, so paid plans cannot be bought online at the moment. Nobody needs one yet, because everything is free until payments open.'
 }
 
 ## Signing in
@@ -197,7 +197,7 @@ ${help}
 
 # The person right now
 - Page: ${ctx.path}
-- ${ctx.signedIn ? `Signed in, on the ${ctx.planName ?? 'Free'} plan.` : 'Not signed in (a visitor).'}`;
+- ${ctx.signedIn ? `Signed in. Plan: ${ctx.planName}.` : 'Not signed in (a visitor).'}`;
 }
 
 const SMALL = new Set(['the', 'and', 'for', 'how', 'can', 'you', 'what', 'does', 'with', 'are', 'this', 'that', 'have', 'from', 'your', 'about', 'which', 'when', 'where', 'will', 'mean']); // prettier-ignore

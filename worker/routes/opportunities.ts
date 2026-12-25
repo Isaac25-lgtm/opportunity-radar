@@ -9,7 +9,7 @@ import {
 import { requireUser } from '../lib/auth';
 import { badRequest, notFound } from '../lib/http';
 import { getConfig, getWeights, planForProfileType, userPlan } from '../lib/store';
-import { allowsMatchCategory, allowsProfileType } from '../../shared/entitlements';
+import { allowsProfileType } from '../../shared/entitlements';
 import { countryNamesIn } from '../../shared/countries';
 import { clampInt, nowIso, parseJson } from '../lib/util';
 import { MAX_SCAN, rowsById, scoreIds, toMatchOpportunity, toProfileRecord } from '../domain/feed';
@@ -128,7 +128,7 @@ opportunityRoutes.get('/', async (c) => {
     const matches = await scoreIds(
       c.env,
       profile,
-      rows.filter((r) => allowsMatchCategory(plan.code, r.category)).map((r) => r.id),
+      rows.map((r) => r.id),
       weights,
     );
     const keep = (m: MatchResult) =>
@@ -139,16 +139,11 @@ opportunityRoutes.get('/', async (c) => {
       const match = matches.get(r.id);
       return match && keep(match) ? [{ id: r.id, match }] : [];
     });
-    // Listings outside the plan stay browsable, after the matches, unless a match filter is on.
-    const browse =
-      minScore || q.eligibility ? [] : rows.filter((r) => !allowsMatchCategory(plan.code, r.category));
-    const unlock = browse.length ? await planForProfileType(c.env, view, browse[0].category) : null;
-    let ordered: string[];
-    if (sort === 'match') ordered = [...rankMatches(scored).map((x) => x.id), ...browse.map((r) => r.id)];
-    else {
-      const show = new Set([...scored.map((x) => x.id), ...browse.map((r) => r.id)]);
-      ordered = rows.filter((r) => show.has(r.id)).map((r) => r.id);
-    }
+    const show = new Set(scored.map((x) => x.id));
+    const ordered =
+      sort === 'match'
+        ? rankMatches(scored).map((x) => x.id)
+        : rows.filter((r) => show.has(r.id)).map((r) => r.id);
     const total = ordered.length;
     const pageRows = await rowsById(c.env, ordered.slice((page - 1) * PAGE, page * PAGE));
     return c.json({
@@ -167,7 +162,6 @@ opportunityRoutes.get('/', async (c) => {
                 missing_count: match.missing.length,
               }
             : null,
-          upgrade_plan: match ? undefined : unlock?.name,
           user_state: saved.get(r.id) ?? null,
         };
       }),
@@ -273,11 +267,11 @@ opportunityRoutes.get('/:id', async (c) => {
     const matches = [];
     for (const type of PROFILE_TYPES) {
       if (!CATEGORIES_BY_PROFILE[type].includes(r.category)) continue;
-      if (!allowsProfileType(plan.entitlements, type) || !allowsMatchCategory(plan.code, r.category)) {
+      if (!allowsProfileType(plan.entitlements, type)) {
         matches.push({
           profile_type: type,
           gated: 'plan_segment',
-          upgrade_plan: (await planForProfileType(c.env, type, r.category))?.name,
+          upgrade_plan: (await planForProfileType(c.env, type))?.name,
         });
       } else {
         const profile = profiles.find((p) => p.type === type);

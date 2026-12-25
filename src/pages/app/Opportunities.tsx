@@ -84,7 +84,6 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
   };
   const cats = view === 'all' ? OPPORTUNITY_CATEGORIES : CATEGORIES_BY_PROFILE[view];
   const hasProfile = (t: string) => me.profiles?.some((p) => p.type === t);
-  // Free and signed-out visitors default to the jobs segment only.
   const planAllows = (t: ProfileType) => (me.plan?.entitlements.profile_types ?? ['career']).includes(t);
 
   const toggleSave = async (o: OppSummary) => {
@@ -218,7 +217,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
             <>
               Browse openly.{' '}
               <Link to="/signup" className="link">
-                Create a free profile
+                Start a free trial
               </Link>{' '}
               to see how well each one matches you.
             </>

@@ -41,11 +41,7 @@ function Price({ plan: p }: { plan: Plan }) {
       </p>
       <p className="mt-0.5 text-sm text-ink-500">a month</p>
       <p className="text-sm text-ink-500">
-        {!p.price_minor
-          ? 'Nothing to pay'
-          : local
-            ? `About ${formatAmount(roughly(own), currency)}`
-            : 'Paid in US dollars'}
+        {local ? `About ${formatAmount(roughly(own), currency)}` : 'Paid in US dollars'}
       </p>
     </div>
   );
@@ -74,7 +70,7 @@ export function PriceNote({ children }: { children?: ReactNode }) {
 export function PlanCards({ plans }: { plans: Plan[] }) {
   const { me } = useAuth();
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+    <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
       {plans.map((p) => {
         const featured = p.code === FEATURED;
         const e = p.entitlements;
@@ -119,11 +115,11 @@ export function PlanCards({ plans }: { plans: Plan[] }) {
               {e.cover_letters && <li>Cover-letter drafts</li>}
             </ul>
             <ButtonLink
-              to={me.user ? (p.price_minor ? '/app/billing' : '/app') : '/signup'}
+              to={me.user ? '/app/billing' : '/signup'}
               variant={featured ? 'primary' : 'secondary'}
               className="mt-6 w-full"
             >
-              {p.price_minor ? 'Choose plan' : 'Start free'}
+              {me.user ? 'Choose plan' : 'Start free trial'}
             </ButtonLink>
           </div>
         );

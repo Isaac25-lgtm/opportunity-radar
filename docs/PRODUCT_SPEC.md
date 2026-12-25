@@ -63,12 +63,15 @@ Plans are segments: each decides which kinds of opportunity are matched (enforce
 
 | Code    | Name                | USD / month | Matches                                   | Highlights                                            |
 | ------- | ------------------- | ----------- | ----------------------------------------- | ----------------------------------------------------- |
-| `free`  | Free                | 0           | Jobs                                      | 1 profile, 1 CV, 5 PDF exports/month, weekly alerts   |
 | `basic` | Jobs                | 10          | Jobs                                      | 5 CVs, DOCX, tailoring, cover letters, daily alerts   |
 | `pro`   | Jobs & Scholarships | 15          | Jobs, scholarships (most popular)         | 2 profiles, 10 CVs, unlimited exports, instant alerts |
 | `elite` | Complete            | 25          | Jobs, scholarships, tenders and contracts | 3 profiles, unlimited CVs, 100 documents              |
 
-Browsing every verified opportunity is free on all plans. Plans last one month from confirmed payment and do not
+Every account starts with a 7-day free trial of the Complete plan; there is no plan that costs nothing. The days count from sign-up,
+or from the moment online payments open if that is later. Without a plan after that, the account is read-only: people can sign in, see,
+download and delete what they have, change settings and pay, but matches, alerts and editing stop. Nothing is deleted.
+
+Browsing every verified opportunity is free for everyone. Plans last one month from confirmed payment and do not
 renew automatically.
 
 ## What the product does not do

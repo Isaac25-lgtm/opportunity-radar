@@ -21,6 +21,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import { useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
 import { CurrencyPicker } from './CurrencyPicker';
+import { TrialBar } from './TrialBar';
 import { Popups } from './Popups';
 import { ButtonLink, Spinner, cx, useToast } from './ui';
 
@@ -341,7 +342,7 @@ function UserMenu() {
           <div className="border-b border-ink-100 px-4 py-3">
             <p className="truncate text-sm font-semibold">{me.user.name}</p>
             <p className="truncate text-xs text-ink-500">{me.user.email}</p>
-            <p className="mt-1 text-xs text-ink-500">{me.plan?.name ?? 'Free'} plan</p>
+            <p className="mt-1 text-xs text-ink-500">{me.plan?.name}</p>
           </div>
           {items.map(([l, to, Icon]) => (
             <Link
@@ -471,6 +472,7 @@ export function AppLayout() {
       <div className="min-h-screen bg-ink-50">
         <SkipLink />
         <AppHeader />
+        <TrialBar />
         <main id="main" tabIndex={-1} className={home ? undefined : 'container-page py-6 sm:py-8'}>
           <Outlet />
         </main>

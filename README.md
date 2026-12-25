@@ -16,7 +16,7 @@ questions for every one: _can you apply?_ and _how well does it fit?_
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![Python](https://img.shields.io/badge/AI%20service-Python%20%C2%B7%20FastAPI-3776AB?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-593%20passing-16a34a)
+![Tests](https://img.shields.io/badge/tests-597%20passing-16a34a)
 ![Coverage](https://img.shields.io/badge/opportunities-worldwide-0b0b0c)
 
 <img src="docs/images/home.jpg" alt="Opportunity Radar home page" width="100%" />
@@ -60,7 +60,7 @@ your profile and does that work for you:
 
 | Plan                    | Price per month | Matches                                      |
 | ----------------------- | --------------- | -------------------------------------------- |
-| Free                    | $0              | Jobs (one profile, one CV, weekly alerts)    |
+| Free trial, 7 days      | —               | Everything (then read-only without a plan)   |
 | Jobs                    | $10             | Jobs and consultancies                       |
 | **Jobs & Scholarships** | **$15**         | Jobs, scholarships and research funding      |
 | Complete                | $25             | Everything above, plus tenders and contracts |

@@ -33,8 +33,10 @@ settingsRoutes.put('/plans/:code', async (c) => {
       entitlements: entitlementsSchema,
     }),
   );
-  if (c.req.param('code') === 'free' && input.price_minor !== 0)
-    throw badRequest('The free plan must cost 0.');
+  if (!input.price_minor)
+    throw badRequest('Every plan has a price. New members start with a free trial instead.', {
+      price_minor: 'Enter a price',
+    });
   const r = await c.env.DB.prepare(
     'UPDATE plans SET name = ?, description = ?, price_minor = ?, currency = ?, active = ?, entitlements = ?, updated_at = ? WHERE code = ?',
   )

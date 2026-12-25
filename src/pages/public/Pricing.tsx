@@ -1,3 +1,4 @@
+import { trialText } from '../../../shared/entitlements';
 import { Check, Minus } from 'lucide-react';
 import { PROFILE_TYPES } from '../../../shared/constants';
 import {
@@ -42,15 +43,13 @@ export default function Pricing() {
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-[36px] font-semibold sm:text-[46px]">Simple monthly plans</h1>
           <p className="mt-3 text-lg text-ink-600">
-            Browsing every listing is free. Pick the plan that matches what you are looking for: jobs,
-            scholarships, or contracts for your company.
+            Start with a free trial of everything, then pick the plan that matches what you are looking for:
+            jobs, scholarships, or contracts for your company.
           </p>
         </div>
-        {!data.payments.available && (
-          <Alert tone="warn" className="mx-auto mt-6 max-w-2xl">
-            {data.payments.note} You can use the Free plan in the meantime.
-          </Alert>
-        )}
+        <Alert tone="info" className="mx-auto mt-6 max-w-2xl">
+          {trialText(data.payments.available)}
+        </Alert>
         <div className="mt-10">
           <h2 className="sr-only">Plans</h2>
           <PlanCards plans={data.plans} />

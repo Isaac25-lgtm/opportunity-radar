@@ -22,11 +22,11 @@ describe('payments (mock provider, no real money)', () => {
     const c = await signup(env, 'pay1@example.test');
     const me = (await c.get('/api/auth/me')).json.user;
     const plans = await c.get('/api/billing/plans');
-    expect(plans.json.plans.map((p: any) => p.code)).toEqual(['free', 'basic', 'pro', 'elite']);
+    expect(plans.json.plans.map((p: any) => p.code)).toEqual(['basic', 'pro', 'elite']);
     const priced = Object.fromEntries(
       plans.json.plans.map((p: any) => [p.code, `${p.price_minor} ${p.currency}`]),
     );
-    expect(priced).toEqual({ free: '0 USD', basic: '1000 USD', pro: '1500 USD', elite: '2500 USD' });
+    expect(priced).toEqual({ basic: '1000 USD', pro: '1500 USD', elite: '2500 USD' });
     const co = await c.post('/api/billing/checkout', { plan_code: 'basic' });
     expect(co.status).toBe(200);
     expect(co.json.redirect_url).toContain('/mock-checkout/');
@@ -35,7 +35,7 @@ describe('payments (mock provider, no real money)', () => {
     // A browser return claiming success changes nothing while the provider says pending.
     expect((await c.post('/api/billing/verify', { tracking_id: tracking })).json.status).toBe('pending');
     expect(await subs(me.id)).toBe(0);
-    expect((await c.get('/api/auth/me')).json.plan.code).toBe('free');
+    expect((await c.get('/api/auth/me')).json.plan.code).toBe('trial');
 
     await c.post(`/api/billing/mock/${tracking}`, { outcome: 'completed' });
     const confirmations = await Promise.all([
@@ -77,7 +77,7 @@ describe('payments (mock provider, no real money)', () => {
     expect((await c.post('/api/billing/verify', { tracking_id: ok })).json.status).toBe('refunded');
     await c.post(`/api/billing/mock/${ok}`, { outcome: 'completed' });
     expect((await c.post('/api/billing/verify', { tracking_id: ok })).json.status).toBe('refunded');
-    expect((await c.get('/api/auth/me')).json.plan.code).toBe('free');
+    expect((await c.get('/api/auth/me')).json.plan.code).toBe('trial');
     const hist = await c.get('/api/billing');
     expect(hist.json.payments.map((p: any) => p.status).sort()).toEqual(['cancelled', 'failed', 'refunded']);
   });
@@ -344,10 +344,10 @@ describe('admin console', () => {
     ).toBe(1200);
     expect(
       (
-        await admin.put('/api/admin/plans/free', {
-          name: 'Free',
+        await admin.put('/api/admin/plans/basic', {
+          name: 'Jobs',
           description: '',
-          price_minor: 5,
+          price_minor: 0,
           active: true,
           entitlements: basic.entitlements,
         })

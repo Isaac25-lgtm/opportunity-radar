@@ -113,18 +113,6 @@ test.describe('CV builder', () => {
     await expect(popup.getByText('Save as PDF')).toBeVisible();
     await expect(popup.getByText('Brian Okello').first()).toBeVisible();
 
-    const printUrl = popup.url();
-    const exportUrl = new URL(printUrl).pathname.replace(/^\/app/, '/api').replace(/\/print$/, '/export');
-    for (let i = 0; i < 4; i++) {
-      const exportResponse = await page.request.post(exportUrl, {
-        headers: { 'X-OR-CSRF': '1' },
-        data: { format: 'pdf' },
-      });
-      expect(exportResponse.ok()).toBe(true);
-    }
-    await popup.goto(printUrl);
-    await expect(popup.getByText(/Free plan allows 5 CV exports per month/)).toBeVisible();
-
     // The career profile was filled from the reviewed CV.
     await page.goto('/app/profiles/career');
     await expect(page.getByLabel('Professional headline')).toHaveValue('Accountant');

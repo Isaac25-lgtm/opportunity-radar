@@ -98,7 +98,7 @@ export function TailorPanel({
               ))}
             </ul>
           )}
-          {upgrade && <Alert tone="warn">Tailored copies are included in every paid plan.</Alert>}
+          {upgrade && <Alert tone="warn">Tailored copies are included in every plan.</Alert>}
           <UseAi checked={useAi} onChange={setUseAi} />
           <div className="flex flex-wrap gap-2 pt-2">
             <Button

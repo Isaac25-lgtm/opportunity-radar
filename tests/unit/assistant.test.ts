@@ -13,7 +13,7 @@ describe('Ask Opportunity Radar AI: page suggestions', () => {
     ['/contact', 'How do I contact the team?'],
     ['/sources', 'How often are listings updated?'],
     ['/privacy', 'What does the chat send to the AI?'],
-    ['/signup', 'Is it free to sign up?'],
+    ['/signup', 'How does the free trial work?'],
     ['/signin', 'Can I sign in with Google?'],
     ['/opportunities', 'How are these opportunities ranked?'],
     ['/app/opportunities', 'How are these opportunities ranked?'],

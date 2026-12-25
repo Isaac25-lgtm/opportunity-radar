@@ -7,7 +7,7 @@ import {
   PROFILE_TYPES,
   type ProfileType,
 } from '../../shared/constants';
-import { allowsMatchCategory, allowsProfileType } from '../../shared/entitlements';
+import { allowsProfileType } from '../../shared/entitlements';
 import { requireUser } from '../lib/auth';
 import { body } from '../lib/http';
 import { returnAiRequest, takeAiRequest } from '../lib/aiBudget';
@@ -67,8 +67,8 @@ checkRoutes.post('/', async (c) => {
   const missing: ProfileType[] = [];
   for (const type of PROFILE_TYPES) {
     if (!(CATEGORIES_BY_PROFILE[type] as string[]).includes(notice.category)) continue;
-    if (!allowsProfileType(plan.entitlements, type) || !allowsMatchCategory(plan.code, notice.category)) {
-      const up = await planForProfileType(c.env, type, notice.category);
+    if (!allowsProfileType(plan.entitlements, type)) {
+      const up = await planForProfileType(c.env, type);
       matches.push({ profile_type: type, gated: 'plan_segment', upgrade_plan: up?.name });
       continue;
     }

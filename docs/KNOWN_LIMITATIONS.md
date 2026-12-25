@@ -19,6 +19,9 @@
   contract with mocked responses, but it has **not** been exercised against the Pesapal sandbox or production (no
   merchant credentials). Checkout returns "Online payments are not yet activated" in production until credentials are
   set and `payments.enabled` is switched on.
+- **Cards are not charged automatically.** The owner wants the card charged when the trial ends. Pesapal supports recurring card
+  payments that the customer accepts on its page, but its documentation does not say whether the first charge can wait for a trial.
+  Confirm that when the merchant account is opened. Until it is built and tested, people pay by hand each month and the site says so.
 - **Email is not configured.** Notifications are recorded in-app; email deliveries are marked `skipped` until
   `EMAIL_PROVIDER`, `EMAIL_API_KEY` and `EMAIL_FROM` are set. Password-reset emails therefore cannot be delivered in
   production yet; administrators can help users through the contact form.

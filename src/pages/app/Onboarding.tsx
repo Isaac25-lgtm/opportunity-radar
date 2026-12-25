@@ -63,7 +63,7 @@ export default function Onboarding() {
               </h2>
               <p className="mt-1 text-sm text-ink-500">{PROFILE_META[t].blurb}</p>
               {!(me.plan?.entitlements.profile_types ?? ['career']).includes(t) && (
-                <p className="mt-2 text-[12.5px] font-medium text-ink-500">Needs a paid plan</p>
+                <p className="mt-2 text-[12.5px] font-medium text-ink-500">Not in your plan</p>
               )}
             </button>
           );

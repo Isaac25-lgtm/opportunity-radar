@@ -30,7 +30,7 @@ const GUIDES: Guide[] = [
       'Fellowships and training',
     ],
     start: [
-      'Create a free account.',
+      'Create an account and start your free trial.',
       'Fill in your career profile: the jobs you want, your skills, your work history and where you want to work. As you type, we suggest job titles and skills you can add with one click.',
       'Open “Opportunities”. Jobs are listed with the best fits first, and each one tells you why.',
     ],
@@ -48,7 +48,7 @@ const GUIDES: Guide[] = [
     ],
     example:
       'Carlos is a software developer in Mexico City who wants remote work. A remote “Senior React Developer” job open to applicants worldwide shows a high score and “You qualify”. A similar job open only to people allowed to work in Canada shows “Not eligible”, so he does not waste time on it.',
-    plans: 'Included in the Free and Jobs plans.',
+    plans: 'Included in every plan and in the free trial.',
   },
   {
     id: 'academic',
@@ -76,7 +76,7 @@ const GUIDES: Guide[] = [
     ],
     example:
       'Priya studied biology in India and wants a funded PhD in Europe. A PhD position in Germany open to all nationalities shows “You qualify” with a high score. A scholarship only for students from Latin America shows “Not eligible”, with the reason.',
-    plans: 'Included in the Jobs & Scholarships and Complete plans.',
+    plans: 'Included in the Jobs & Scholarships and Complete plans, and in the free trial.',
   },
   {
     id: 'business',
@@ -107,7 +107,7 @@ const GUIDES: Guide[] = [
     ],
     example:
       'An engineering firm in Vietnam sees a tender to design roads in Indonesia. It matches their services, so it shows a high score. A similar tender open only to companies registered in the European Union shows “Not eligible”, and one asking for a higher yearly turnover than they have explains exactly why.',
-    plans: 'Included in the Complete plan.',
+    plans: 'Included in the Complete plan and in the free trial.',
   },
 ];
 

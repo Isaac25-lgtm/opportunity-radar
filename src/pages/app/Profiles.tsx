@@ -66,7 +66,9 @@ export default function Profiles() {
               ) : !allowed.includes(t) ? (
                 <>
                   <p className="mt-5 text-[13px] text-ink-500">
-                    {SEGMENT_LABELS[t]} are not in your {me.plan?.name ?? 'Free'} plan.
+                    {me.plan?.read_only
+                      ? 'Choose a plan to go on.'
+                      : `${SEGMENT_LABELS[t]} are not in your ${me.plan?.name} plan.`}
                   </p>
                   <Link to="/pricing" className="btn btn-sm btn-outline mt-2">
                     See plans

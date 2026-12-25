@@ -3,14 +3,9 @@ import { toZonedInput } from '../../shared/zoned';
 import type { Env } from '../env';
 import type { ProfileType } from '../../shared/constants';
 import { CATEGORY_LABELS } from '../../shared/constants';
-import {
-  FREE_ENTITLEMENTS,
-  allowsMatchCategory,
-  allowsProfileType,
-  entitlementsSchema,
-  type Entitlements,
-} from '../../shared/entitlements';
+import { NO_PLAN, allowsProfileType, entitlementsSchema, type Entitlements } from '../../shared/entitlements';
 import { emailProvider } from '../lib/providers';
+import { MEMBER, ON_TRIAL } from '../lib/trial';
 import { WANTS, defaultMinScore, getConfig, getWeights, setConfig } from '../lib/store';
 import { addMinutes, log, newId, nowIso, parseJson } from '../lib/util';
 import { isRecommendable, matchProfile, profileAccepts } from './matching';
@@ -58,7 +53,7 @@ export function inQuietHours(hour: number, start: number | null, end: number | n
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
 }
 
-/** SQL for the plan a person is on at a moment (null = Free). Mirrors userPlan(), for bulk queries. */
+/** SQL for the paid plan of a person at a moment. With ON_TRIAL and MEMBER it mirrors userPlan(), for bulk queries. */
 const PLAN_ID = (
   user: string,
   at: string,
@@ -66,17 +61,18 @@ const PLAN_ID = (
   WHERE s.user_id = ${user} AND s.status = 'active' AND s.current_period_start <= ${at} AND s.current_period_end > ${at}
   ORDER BY pl.sort DESC, s.current_period_end DESC LIMIT 1)`;
 
-type Plan = { code: string; entitlements: Entitlements };
-async function loadPlans(env: Env): Promise<{ byId: Map<string, Plan>; free: Plan }> {
+type Plan = { entitlements: Entitlements };
+async function loadPlans(env: Env): Promise<{ byId: Map<string, Plan>; everything: Plan }> {
   const byId = new Map<string, Plan>();
-  let free: Plan = { code: 'free', entitlements: FREE_ENTITLEMENTS };
-  for (const p of (await env.DB.prepare('SELECT id, code, entitlements FROM plans').all<any>()).results) {
+  let everything: Plan = { entitlements: NO_PLAN };
+  const rows = await env.DB.prepare('SELECT id, active, entitlements FROM plans ORDER BY sort').all<any>();
+  for (const p of rows.results) {
     const e = entitlementsSchema.safeParse(parseJson(p.entitlements, {}));
-    const plan = { code: p.code as string, entitlements: e.success ? e.data : FREE_ENTITLEMENTS };
+    const plan = { entitlements: e.success ? e.data : NO_PLAN };
     byId.set(p.id, plan);
-    if (p.code === 'free') free = plan;
+    if (p.active) everything = plan;
   }
-  return { byId, free };
+  return { byId, everything };
 }
 
 /* ======================= New matches ======================= */
@@ -130,10 +126,10 @@ export async function processMatchAlerts(env: Env, now = new Date(), maxOpps = 2
       await env.DB.prepare(
         `SELECT p.id, p.user_id, p.type, p.data,
                 np.email_enabled, np.in_app_enabled, np.frequency, np.categories, np.min_score, np.quiet_start, np.quiet_end,
-                ${PLAN_ID('p.user_id', '?1')} AS plan_id
+                ${PLAN_ID('p.user_id', '?1')} AS plan_id, ${ON_TRIAL('p.user_id', '?1')} AS on_trial
          FROM profiles p JOIN users u ON u.id = p.user_id
          LEFT JOIN notification_prefs np ON np.user_id = p.user_id
-         WHERE p.id > ?2 AND p.deleted_at IS NULL AND u.status = 'active' AND p.completeness >= 20
+         WHERE p.id > ?2 AND p.deleted_at IS NULL AND u.status = 'active' AND p.completeness >= 20 AND ${MEMBER('p.user_id', '?1')}
          ORDER BY p.id LIMIT ?3`,
       )
         .bind(ts, after, PROFILE_PAGE)
@@ -144,12 +140,12 @@ export async function processMatchAlerts(env: Env, now = new Date(), maxOpps = 2
       const prefs: Prefs = p.frequency ? p : { ...DEFAULT_PREFS, min_score: minScore };
       if (prefs.frequency === 'off' || !parseJson<string[]>(prefs.categories, []).includes('new_match'))
         continue;
-      const plan = plans.byId.get(p.plan_id) ?? plans.free;
+      const plan = p.on_trial ? plans.everything : plans.byId.get(p.plan_id);
+      if (!plan) continue;
       if (!allowsProfileType(plan.entitlements, p.type as ProfileType)) continue;
       const record = toProfileRecord(p);
       for (const { row: o, mo } of live) {
-        if (!profileAccepts(p.type as ProfileType, o.category) || !allowsMatchCategory(plan.code, o.category))
-          continue;
+        if (!profileAccepts(p.type as ProfileType, o.category)) continue;
         const m = matchProfile(record, mo, weights, now);
         if (!isRecommendable(m) || (m.score ?? 0) < prefs.min_score) continue;
         const notifId = newId('ntf');
@@ -243,7 +239,7 @@ export async function processReminders(env: Env, now = new Date()) {
          FROM user_opportunity uo JOIN opportunities o ON o.id = uo.opportunity_id
          LEFT JOIN notification_prefs np ON np.user_id = uo.user_id
          WHERE uo.state = 'saved' AND o.moderation = 'approved' AND o.status IN ('open','status_uncertain')
-           AND o.deadline_at > ?4 AND o.deadline_at <= ?5 AND ${WANTS('deadline')}
+           AND o.deadline_at > ?4 AND o.deadline_at <= ?5 AND ${WANTS('deadline')} AND ${MEMBER('uo.user_id', '?3')}
            AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.user_id = uo.user_id AND a.opportunity_id = o.id AND a.deleted_at IS NULL)`,
       ).bind(w.title, w.key, ts, at(w.from), at(w.to)),
       env.DB.prepare(
@@ -254,17 +250,17 @@ export async function processReminders(env: Env, now = new Date()) {
          FROM applications a LEFT JOIN notification_prefs np ON np.user_id = a.user_id
          LEFT JOIN opportunities o ON o.id = a.opportunity_id
          WHERE a.deleted_at IS NULL AND (o.id IS NULL OR (o.status NOT IN ('cancelled','closed') AND o.moderation != 'rejected'))
-           AND a.status IN ${UNSENT} AND a.deadline_at > ?4 AND a.deadline_at <= ?5 AND ${WANTS('deadline')}`,
+           AND a.status IN ${UNSENT} AND a.deadline_at > ?4 AND a.deadline_at <= ?5 AND ${WANTS('deadline')} AND ${MEMBER('a.user_id', '?3')}`,
       ).bind(w.title, w.key, ts, at(w.from), at(w.to)),
     ]),
     env.DB.prepare(
       `INSERT OR IGNORE INTO notifications (id, user_id, kind, title, body, link, opportunity_id, dedupe_key, created_at)
        SELECT 'ntf_' || lower(hex(randomblob(10))), a.user_id, 'follow_up', 'Follow up: ' || substr(a.title, 1, 120),
               'You planned to follow up on ' || substr(a.follow_up_at, 1, 10) || '.', '/app/tracker', a.opportunity_id,
-              'followup:' || a.id || ':' || substr(a.follow_up_at, 1, 10), ?
+              'followup:' || a.id || ':' || substr(a.follow_up_at, 1, 10), ?1
        FROM applications a LEFT JOIN notification_prefs np ON np.user_id = a.user_id
-       WHERE a.deleted_at IS NULL AND a.follow_up_at IS NOT NULL AND a.follow_up_at <= ? AND a.follow_up_at >= ?
-         AND a.status NOT IN ('awarded','rejected','withdrawn','closed') AND ${WANTS('follow_up')}`,
+       WHERE a.deleted_at IS NULL AND a.follow_up_at IS NOT NULL AND a.follow_up_at <= ?2 AND a.follow_up_at >= ?3
+         AND a.status NOT IN ('awarded','rejected','withdrawn','closed') AND ${WANTS('follow_up')} AND ${MEMBER('a.user_id', '?1')}`,
     ).bind(ts, at(24 * HOUR), at(-24 * HOUR)),
   ]);
   return { ok: true };
@@ -312,11 +308,11 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
   for (let page = 0; page < maxPages; page++) {
     const users = (
       await env.DB.prepare(
-        `SELECT np.user_id, np.frequency, u.timezone, ${PLAN_ID('np.user_id', '?5')} AS plan_id,
+        `SELECT np.user_id, np.frequency, u.timezone, ${PLAN_ID('np.user_id', '?5')} AS plan_id, ${ON_TRIAL('np.user_id', '?5')} AS on_trial,
                 (SELECT MAX(d.created_at) FROM notifications d WHERE d.user_id = np.user_id AND d.kind = 'digest') AS last_digest
          FROM notification_prefs np JOIN users u ON u.id = np.user_id
          WHERE np.user_id > ?1 AND u.status = 'active' AND np.email_enabled = 1 AND np.frequency IN ('instant','daily','weekly')
-           AND ${WANTS('new_match')}
+           AND ${WANTS('new_match')} AND ${MEMBER('np.user_id', '?5')}
            AND NOT EXISTS (SELECT 1 FROM notifications d WHERE d.user_id = np.user_id AND d.kind = 'digest' AND d.created_at > ?2)
            AND EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = np.user_id AND n.kind = 'new_match' AND n.read_at IS NULL AND n.created_at > ?3)
          ORDER BY np.user_id LIMIT ?4`,
@@ -327,7 +323,8 @@ export async function processDigests(env: Env, now = new Date(), maxPages = 10) 
     for (const u of users) {
       const tz = u.timezone || DEFAULT_TZ;
       // A plan that ended may no longer include the chosen frequency: fall back to weekly, never to nothing.
-      const allowed = (plans.byId.get(u.plan_id) ?? plans.free).entitlements.alert_frequencies;
+      const allowed = ((u.on_trial ? plans.everything : plans.byId.get(u.plan_id)) ?? plans.everything)
+        .entitlements.alert_frequencies;
       const frequency = allowed.includes(u.frequency) ? u.frequency : 'weekly';
       if (frequency === 'instant') continue; // already emailed one by one
       if (localHour(now, tz) < 7 || (frequency === 'weekly' && !isLocalMonday(now, tz))) continue;

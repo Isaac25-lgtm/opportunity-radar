@@ -76,7 +76,7 @@ describe('Ask Opportunity Radar AI', () => {
     const c = await signup(env, 'assistant-member@example.test', 'Amina Private');
     await ask(c, 'What can I do on my plan?', '/app');
     const system = seen[0].messages[0].content as string;
-    expect(system).toContain('Signed in, on the Free plan.');
+    expect(system).toContain('Signed in. Plan: Free trial.');
     expect(system).not.toContain('Amina');
     expect(system).not.toContain('assistant-member@example.test');
   });

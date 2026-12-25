@@ -309,8 +309,8 @@ export default function Check() {
                 It picks up clearly worded requirements only.{' '}
                 {res.ai.limit === 0 ? (
                   <>
-                    Paid plans include a more thorough AI reading that shows the exact passage behind each
-                    fact.{' '}
+                    The free trial and every plan include a more thorough AI reading that shows the exact
+                    passage behind each fact.{' '}
                     <Link to="/pricing" className="link">
                       Compare plans
                     </Link>

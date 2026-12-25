@@ -1,9 +1,9 @@
 import { loadRates } from './rates';
-import type { Env } from '../env';
+import type { Context, Next } from 'hono';
+import type { AppEnv, Env } from '../env';
 import {
-  FREE_ENTITLEMENTS,
+  NO_PLAN,
   SEGMENT_LABELS,
-  allowsMatchCategory,
   allowsProfileType,
   entitlementsSchema,
   type Entitlements,
@@ -11,6 +11,7 @@ import {
 import { mergeWeights, type Weights } from '../domain/matching/common';
 import type { ProfileType } from '../../shared/constants';
 import { HttpError, paymentRequired } from './http';
+import { trialEnd } from './trial';
 import { monthKey, newId, nowIso, parseJson } from './util';
 
 // Billing confirmations stay visible even when the user turns off in-app alerts.
@@ -74,36 +75,73 @@ export type PlanInfo = {
   period_end: string | null;
   /** Position among the plans; a higher one includes everything below it. */
   rank?: number;
+  /** The free trial is running: everything is included, whatever was paid for. */
+  on_trial: boolean;
+  /** When it ends; null while nobody can pay yet. */
+  trial_ends: string | null;
+  /** No trial and no plan: they can see, download and delete, nothing else. */
+  read_only: boolean;
 };
 
 export async function userPlan(env: Env, userId: string): Promise<PlanInfo> {
-  const row = await env.DB.prepare(
-    `SELECT p.code, p.name, p.entitlements, p.sort,
-       (SELECT MAX(x.current_period_end) FROM subscriptions x WHERE x.user_id = ?1 AND x.plan_id = s.plan_id AND x.status = 'active') AS paid_until
-     FROM subscriptions s JOIN plans p ON p.id = s.plan_id
-     WHERE s.user_id = ?1 AND s.status = 'active' AND s.current_period_start <= ?2 AND s.current_period_end > ?2
-     ORDER BY p.sort DESC, s.current_period_end DESC LIMIT 1`,
+  const now = nowIso();
+  const r = await env.DB.prepare(
+    `SELECT u.created_at, (SELECT json_extract(value, '$') FROM system_config WHERE key = 'trial.from') AS trial_from,
+       (SELECT entitlements FROM plans WHERE active = 1 ORDER BY sort DESC LIMIT 1) AS everything, held.*
+     FROM users u LEFT JOIN (
+       SELECT p.code, p.name, p.entitlements, p.sort,
+         (SELECT MAX(x.current_period_end) FROM subscriptions x WHERE x.user_id = ?1 AND x.plan_id = s.plan_id AND x.status = 'active') AS paid_until
+       FROM subscriptions s JOIN plans p ON p.id = s.plan_id
+       WHERE s.user_id = ?1 AND s.status = 'active' AND s.current_period_start <= ?2 AND s.current_period_end > ?2
+       ORDER BY p.sort DESC, s.current_period_end DESC LIMIT 1) held ON 1
+     WHERE u.id = ?1`,
   )
-    .bind(userId, nowIso())
+    .bind(userId, now)
     .first<any>();
-  if (row) {
-    const parsed = entitlementsSchema.safeParse(parseJson(row.entitlements, {}));
-    return {
-      code: row.code,
-      name: row.name,
-      entitlements: parsed.success ? parsed.data : FREE_ENTITLEMENTS,
-      period_end: row.paid_until,
-      rank: row.sort,
-    };
-  }
-  const free = await env.DB.prepare("SELECT name, entitlements FROM plans WHERE code = 'free'").first<any>();
-  const parsed = entitlementsSchema.safeParse(parseJson(free?.entitlements, {}));
-  return {
-    code: 'free',
-    name: free?.name ?? 'Free',
-    entitlements: parsed.success ? parsed.data : FREE_ENTITLEMENTS,
-    period_end: null,
+  const includes = (json: string | null) => {
+    const e = entitlementsSchema.safeParse(parseJson(json, {}));
+    return e.success ? e.data : NO_PLAN;
   };
+  const trial_ends = r ? trialEnd(r.created_at, r.trial_from) : null;
+  const on_trial = !!r && (!trial_ends || trial_ends > now);
+  const trial = { on_trial, trial_ends: on_trial ? trial_ends : null };
+  if (r?.code)
+    return {
+      code: r.code,
+      name: r.name,
+      entitlements: includes(on_trial ? r.everything : r.entitlements),
+      period_end: r.paid_until,
+      rank: r.sort,
+      read_only: false,
+      ...trial,
+    };
+  return {
+    code: on_trial ? 'trial' : 'none',
+    name: on_trial ? 'Free trial' : 'No plan',
+    entitlements: on_trial ? includes(r.everything) : NO_PLAN,
+    period_end: null,
+    read_only: !on_trial,
+    ...trial,
+  };
+}
+
+/** What "work" is: everything a plan pays for. Reading, downloading, deleting, settings and billing are not. */
+const WORK = /^\/api\/(profiles|cvs|cover-letters|documents|applications|check|opportunities)(\/|$)/;
+const DOWNLOAD = /^\/api\/cvs\/[^/]+\/export$/;
+
+/** Middleware: without a trial or a plan an account can only be read. */
+export async function planMiddleware(c: Context<AppEnv>, next: Next) {
+  const u = c.get('user');
+  const path = new URL(c.req.url).pathname;
+  if (u && ['POST', 'PUT', 'PATCH'].includes(c.req.method) && WORK.test(path) && !DOWNLOAD.test(path)) {
+    const plan = await userPlan(c.env, u.id);
+    if (plan.read_only)
+      throw paymentRequired(
+        'Your free trial or plan has ended. You can still see, download and delete everything you made. Choose a plan on the Billing page to go on.',
+        { plan: plan.code, read_only: true },
+      );
+  }
+  await next();
 }
 
 export async function usage(env: Env, userId: string, metric: string): Promise<number> {
@@ -140,7 +178,7 @@ export function requireFeature(plan: PlanInfo, feature: keyof Entitlements, labe
 }
 
 /** The cheapest active plan that covers a profile type, for upgrade prompts. */
-export async function planForProfileType(env: Env, type: ProfileType, category?: string) {
+export async function planForProfileType(env: Env, type: ProfileType) {
   const rows = (
     await env.DB.prepare(
       'SELECT code, name, price_minor, currency, entitlements FROM plans WHERE active = 1 ORDER BY sort',
@@ -148,9 +186,7 @@ export async function planForProfileType(env: Env, type: ProfileType, category?:
   ).results;
   const hit = rows.find((r) => {
     const e = entitlementsSchema.safeParse(parseJson(r.entitlements, {}));
-    return (
-      e.success && allowsProfileType(e.data, type) && (!category || allowsMatchCategory(r.code, category))
-    );
+    return e.success && allowsProfileType(e.data, type);
   });
   return hit ? { code: hit.code as string, name: hit.name as string } : null;
 }

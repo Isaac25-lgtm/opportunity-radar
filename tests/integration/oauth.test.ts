@@ -84,7 +84,7 @@ describe('Google sign-in', () => {
       name: 'New Person',
       has_password: false,
     });
-    expect(me.plan.code).toBe('free');
+    expect(me.plan.code).toBe('trial');
 
     const again = new Client(env);
     const second = await start(again, '/app/cvs');

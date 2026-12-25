@@ -6,10 +6,11 @@ import { requireUser } from '../lib/auth';
 import { safeEqualStrings } from '../lib/crypto';
 import { HttpError, badRequest, body, conflict, forbidden, notFound } from '../lib/http';
 import { rateLimit } from '../lib/security';
-import { audit, getConfig, usage, userPlan } from '../lib/store';
+import { audit, usage, userPlan } from '../lib/store';
 import { log, newId, nowIso, parseJson } from '../lib/util';
 import { paymentProvider } from '../domain/payments/providers';
 import { toMajor } from '../../shared/money';
+import { paymentsOpen } from '../domain/payments/trials';
 import { verifyAndApply, type PaymentRow } from '../domain/payments/service';
 
 export const billingRoutes = new Hono<AppEnv>();
@@ -23,13 +24,13 @@ billingRoutes.get('/plans', async (c) => {
     ).all<any>()
   ).results;
   const provider = paymentProvider(c.env, appUrl(c));
-  const enabled = await getConfig(c.env, 'payments.enabled', false);
+  const open = await paymentsOpen(c.env);
   return c.json({
     plans: rows.map((r) => ({ ...r, entitlements: parseJson(r.entitlements, {}) })),
     payments: {
       provider: provider?.name ?? 'none',
       live: !!provider?.live,
-      available: !!provider && (enabled === true || provider.name === 'mock'),
+      available: open,
       note: !provider
         ? 'Online payments are not yet activated.'
         : provider.name === 'mock'
@@ -95,8 +96,7 @@ billingRoutes.post('/checkout', async (c) => {
       `Your ${current.name} plan already includes everything in ${plan.name}, until ${current.period_end?.slice(0, 10)}. You can choose ${plan.name} after that date.`,
     );
   const provider = paymentProvider(c.env, appUrl(c));
-  const enabled = await getConfig(c.env, 'payments.enabled', false);
-  if (!provider || (provider.name !== 'mock' && enabled !== true))
+  if (!provider || !(await paymentsOpen(c.env)))
     throw new HttpError(
       503,
       'payments_unavailable',

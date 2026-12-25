@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { processMatchAlerts, tidyUp } from '../../worker/domain/alerts';
 import { tick } from '../../worker/index';
 import { setConfig } from '../../worker/lib/store';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -116,11 +116,12 @@ describe('uploads', () => {
 describe('plan limits', () => {
   it('hold when requests arrive at the same moment', async () => {
     const c = await signup(env, 'race@example.test');
+    await endTrial(env, c, 'small');
     const uid = await idOf(c);
     const all = (f: (i: number) => Promise<{ status: number }>, n: number) =>
       Promise.all(Array.from({ length: n }, (_, i) => f(i))).then((r) => r.map((x) => x.status).sort());
 
-    // Free: 1 CV, 3 documents, 10 tracked.
+    // Small: 1 CV, 3 documents, 10 tracked.
     expect(await all((i) => c.post('/api/cvs', { title: `CV ${i}` }), 4)).toEqual([201, 402, 402, 402]);
     expect(await all(() => upload(c), 5)).toEqual([201, 201, 201, 402, 402]);
     const tracked = await all(
@@ -179,13 +180,13 @@ describe('check a notice', () => {
   it('follows the same plan rules as the feed', async () => {
     const c = await signup(env, 'gate@example.test');
     await c.put('/api/profiles/career', { data: analyst });
-    const ask = async () =>
-      (await c.post('/api/check', { text, category: 'consultancy' })).json.matches.find(
-        (m: any) => m.profile_type === 'career',
-      );
-    expect(await ask()).toMatchObject({ gated: 'plan_segment', upgrade_plan: 'Jobs' });
+    await endTrial(env, c);
+    const ask = () => c.post('/api/check', { text, category: 'consultancy' });
+    const job = (r: any) => r.json.matches.find((m: any) => m.profile_type === 'career');
+    // Trial over and nothing chosen: no new work.
+    expect((await ask()).status).toBe(402);
     await upgrade(await idOf(c), 'plan_basic');
-    expect((await ask()).gated).toBeUndefined();
+    expect(job(await ask()).gated).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 /** Checking a notice the person already has, and the limits that keep AI spending under control. */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Client, createEnv, signup, type TestEnv } from './helpers';
+import { Client, createEnv, endTrial, signup, type TestEnv } from './helpers';
 import { findDeadline, guessCategory, mergeChecked, readBasic } from '../../worker/domain/notice';
 import { helpAnswer } from '../../worker/domain/assistant';
 
@@ -164,9 +164,10 @@ describe('POST /api/check', () => {
     expect(await spend()).toBe(0);
   });
 
-  it('uses the built-in reader for Free accounts, and names the plan that adds a segment', async () => {
+  it('uses the built-in reader on a plan without AI, and names the plan that adds a segment', async () => {
     const seen = stub(() => answer({}));
     const c = await signup(env, 'check-free@example.test');
+    await endTrial(env, c, 'small');
     const r = await c.post('/api/check', { text: PHD });
     expect(seen).toHaveLength(0);
     expect(r.json.notice.method).toBe('basic');
@@ -249,6 +250,7 @@ describe('writing letters', () => {
     ]);
     expect((await c.post('/api/cover-letters/draft', { cv_id: cv })).status).toBe(400);
     const other = await signup(env, 'letters-free@example.test');
+    await endTrial(env, other, 'small');
     expect((await other.post('/api/cover-letters/draft', ask)).status).toBe(402);
   });
 });

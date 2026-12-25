@@ -1,3 +1,4 @@
+import { trialText } from '../../../shared/entitlements';
 import {
   BadgeCheck,
   Bell,
@@ -128,7 +129,7 @@ const LABELS = [
 const FAQS: Array<[string, string]> = [
   [
     'Is Opportunity Radar free?',
-    'Yes. Browsing is free, and the Free plan gives you one career profile, one CV, PDF export and weekly job matches. Paid plans are $10 a month for jobs, $15 for jobs and scholarships, and $25 to add tenders and contracts for your company.',
+    'You can try everything free for 7 days, and browsing every listing is always free. The 7 days start to count once online payments are open; until then everything stays free. After that, plans are $10 a month for jobs, $15 for jobs and scholarships, and $25 to add tenders and contracts for your company.',
   ],
   [
     'Can I choose which countries or regions I see?',
@@ -190,7 +191,7 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:mt-9 sm:flex-row">
               <Link to={start} className="btn btn-lg bg-white text-ink hover:bg-ink-100">
-                Create my CV, free
+                Start my free trial
               </Link>
               <Link
                 to="/opportunities"
@@ -200,11 +201,13 @@ export default function Home() {
               </Link>
             </div>
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2.5 text-[14.5px] text-white/80 sm:mt-9 sm:gap-x-7 sm:gap-y-3 sm:text-[15px]">
-              {['Free to start', 'Official & verified sources', 'No invented facts, ever'].map((t) => (
-                <li key={t} className="flex items-center gap-2">
-                  <CircleCheck className="h-[18px] w-[18px] text-white/55" aria-hidden /> {t}
-                </li>
-              ))}
+              {['Free trial of everything', 'Official & verified sources', 'No invented facts, ever'].map(
+                (t) => (
+                  <li key={t} className="flex items-center gap-2">
+                    <CircleCheck className="h-[18px] w-[18px] text-white/55" aria-hidden /> {t}
+                  </li>
+                ),
+              )}
             </ul>
           </div>
 
@@ -475,7 +478,7 @@ export default function Home() {
               Build your profile in minutes. We will keep watching while you get on with your day.
             </p>
             <Link to={start} className="btn btn-lg bg-white text-ink hover:bg-ink-100">
-              Create my free profile
+              Start my free trial
             </Link>
           </div>
         </div>
@@ -494,7 +497,7 @@ function HomePricing() {
         <SectionHeading
           center
           title="Simple monthly plans"
-          sub="Browsing every listing is free. Pick the plan that matches what you are looking for: jobs, scholarships, or contracts for your company."
+          sub={`${trialText(data.payments.available)} Browsing every listing is always free.`}
         />
         <div className="mt-14">
           <PlanCards plans={data.plans} />

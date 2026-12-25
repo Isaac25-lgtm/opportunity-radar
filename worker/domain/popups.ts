@@ -1,3 +1,4 @@
+import { MEMBER } from '../lib/trial';
 import type { Env } from '../env';
 import { VISIBLE_NOTIFICATION, userPlan } from '../lib/store';
 import { addMinutes, log, nowIso } from '../lib/util';
@@ -44,7 +45,7 @@ export async function sendPopUps(
       `SELECT s.*, u.timezone, np.quiet_start, np.quiet_end, np.frequency
        FROM push_subscriptions s JOIN users u ON u.id = s.user_id
        LEFT JOIN notification_prefs np ON np.user_id = s.user_id
-       WHERE u.status = 'active' AND EXISTS (
+       WHERE u.status = 'active' AND ${MEMBER('s.user_id', '?1')} AND EXISTS (
          SELECT 1 FROM notifications WHERE notifications.user_id = s.user_id AND read_at IS NULL AND ${VISIBLE_NOTIFICATION}
            AND ((kind NOT IN ('new_match', 'digest') AND created_at > s.notices_until)
              OR (kind = 'new_match' AND created_at > s.matches_until AND s.matches_until <=

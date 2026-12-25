@@ -3,7 +3,7 @@
 The release code is now on [GitHub](https://github.com/Isaac25-lgtm/opportunity-radar/tree/release/v1.0).
 For current production administrator setup, use [Cloudflare deployment](CLOUDFLARE_DEPLOYMENT.md#provisioning-production-administrators).
 
-> **Latest release: 25 December 2026**, version `a74a21cd-ceb1-42b5-b782-de90c9a0b58c`. What changed, how it was checked and what
+> **Latest release: 25 December 2026**, version `31c8a656-ccb0-471d-90e0-31f70a06e734`. What changed, how it was checked and what
 > is still open is in [CODEX_HANDOFF.md](CODEX_HANDOFF.md). The report below is from November.
 
 ## 1. Summary

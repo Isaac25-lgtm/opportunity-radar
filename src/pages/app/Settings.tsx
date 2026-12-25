@@ -170,7 +170,7 @@ export default function Settings() {
                 },
                 {
                   value: 'daily',
-                  label: `Daily digest${allowed.includes('daily') ? '' : ' (paid plans)'}`,
+                  label: `Daily digest${allowed.includes('daily') ? '' : ''}`,
                 },
                 { value: 'weekly', label: 'Weekly digest' },
                 { value: 'off', label: 'Off' },

@@ -107,3 +107,42 @@ export function mockFetch(
 
 export const json = (v: unknown, status = 200) =>
   new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+
+/**
+ * Ends the person's free trial, and puts them on a plan when one is given. "small" has tight limits, to test limits
+ * with: one career profile, 1 CV, 5 exports, 3 documents, 10 tracked, weekly alerts, no AI, Word, tailoring or letters.
+ */
+export async function endTrial(env: Env, c: Client, plan?: 'small' | 'basic' | 'pro' | 'elite') {
+  const id = (await c.get('/api/auth/me')).json.user.id as string;
+  const day = (n: number) => new Date(Date.now() + n * 86400_000).toISOString();
+  const small = {
+    profile_types: ['career'],
+    max_profiles: 1,
+    max_cvs: 1,
+    cv_exports_per_month: 5,
+    docx_export: false,
+    cv_tailoring: false,
+    cover_letters: false,
+    max_tracked: 10,
+    alert_frequencies: ['weekly'],
+    max_documents: 3,
+    ai_requests_per_month: 0,
+  };
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO system_config (key, value, updated_at) VALUES ('trial.from', ?, '')",
+    ).bind(JSON.stringify(day(-60))),
+    env.DB.prepare('UPDATE users SET created_at = ? WHERE id = ?').bind(day(-60), id),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO plans (id, code, name, price_ugx, price_minor, currency, entitlements, active, sort, updated_at) VALUES ('plan_small', 'small', 'Small', 0, 500, 'USD', ?, 0, 0, '')",
+    ).bind(JSON.stringify(small)),
+    ...(plan
+      ? [
+          env.DB.prepare(
+            "INSERT INTO subscriptions (id, user_id, plan_id, status, current_period_start, current_period_end, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?, ?, ?)",
+          ).bind(crypto.randomUUID(), id, `plan_${plan}`, day(-1), day(29), day(-1), day(-1)),
+        ]
+      : []),
+  ]);
+  return id;
+}

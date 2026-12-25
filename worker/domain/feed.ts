@@ -4,7 +4,6 @@
  */
 import type { Env } from '../env';
 import { CATEGORIES_BY_PROFILE, type ProfileType } from '../../shared/constants';
-import { allowsMatchCategory } from '../../shared/entitlements';
 import { parseJson } from '../lib/util';
 import {
   isRecommendable,
@@ -110,7 +109,6 @@ export async function topMatchesForUser(
   profiles: ProfileRow[],
   opts: {
     weights: Record<ProfileType, Weights>;
-    planCode: string;
     allowedTypes: readonly ProfileType[];
     limit?: number;
     minScore?: number;
@@ -121,10 +119,7 @@ export async function topMatchesForUser(
   const best = new Map<string, { id: string; match: MatchResult }>();
   for (const p of profiles) {
     if (!opts.allowedTypes.includes(p.type)) continue;
-    const cats = CATEGORIES_BY_PROFILE[p.type].filter((category) =>
-      allowsMatchCategory(opts.planCode, category),
-    );
-    if (!cats.length) continue;
+    const cats = CATEGORIES_BY_PROFILE[p.type];
     const ids = (
       await env.DB.prepare(
         `SELECT o.id FROM opportunities o
