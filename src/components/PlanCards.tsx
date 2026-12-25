@@ -119,7 +119,7 @@ export function PlanCards({ plans }: { plans: Plan[] }) {
               variant={featured ? 'primary' : 'secondary'}
               className="mt-6 w-full"
             >
-              {me.user ? 'Choose plan' : 'Start free trial'}
+              {me.user ? 'Choose plan' : 'Start 7-day free trial'}
             </ButtonLink>
           </div>
         );

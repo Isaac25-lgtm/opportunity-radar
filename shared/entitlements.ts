@@ -27,8 +27,8 @@ export const TRIAL_DAYS = 7;
 /** How the free trial works, as things stand today. */
 export const trialText = (open: boolean) =>
   open
-    ? `Every new account starts with ${TRIAL_DAYS} days free, with everything included.`
-    : `Everything is free until online payments open. You then get ${TRIAL_DAYS} more days before you choose a plan.`;
+    ? `Every new account starts with a ${TRIAL_DAYS}-day free trial, with everything included.`
+    : `${TRIAL_DAYS}-day free trial with everything included. Your ${TRIAL_DAYS} days start when online payments open; until then it is all free.`;
 
 /** After the free trial, without a plan: see, download and delete, nothing new. */
 export const NO_PLAN: Entitlements = {

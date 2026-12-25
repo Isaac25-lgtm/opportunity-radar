@@ -191,7 +191,7 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:mt-9 sm:flex-row">
               <Link to={start} className="btn btn-lg bg-white text-ink hover:bg-ink-100">
-                Start my free trial
+                Start my 7-day free trial
               </Link>
               <Link
                 to="/opportunities"
@@ -201,13 +201,15 @@ export default function Home() {
               </Link>
             </div>
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2.5 text-[14.5px] text-white/80 sm:mt-9 sm:gap-x-7 sm:gap-y-3 sm:text-[15px]">
-              {['Free trial of everything', 'Official & verified sources', 'No invented facts, ever'].map(
-                (t) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <CircleCheck className="h-[18px] w-[18px] text-white/55" aria-hidden /> {t}
-                  </li>
-                ),
-              )}
+              {[
+                '7-day free trial of everything',
+                'Official & verified sources',
+                'No invented facts, ever',
+              ].map((t) => (
+                <li key={t} className="flex items-center gap-2">
+                  <CircleCheck className="h-[18px] w-[18px] text-white/55" aria-hidden /> {t}
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -478,7 +480,7 @@ export default function Home() {
               Build your profile in minutes. We will keep watching while you get on with your day.
             </p>
             <Link to={start} className="btn btn-lg bg-white text-ink hover:bg-ink-100">
-              Start my free trial
+              Start my 7-day free trial
             </Link>
           </div>
         </div>

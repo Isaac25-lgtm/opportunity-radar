@@ -43,8 +43,8 @@ export default function Pricing() {
         <div className="mx-auto max-w-2xl text-center">
           <h1 className="text-[36px] font-semibold sm:text-[46px]">Simple monthly plans</h1>
           <p className="mt-3 text-lg text-ink-600">
-            Start with a free trial of everything, then pick the plan that matches what you are looking for:
-            jobs, scholarships, or contracts for your company.
+            Start with a 7-day free trial of everything, then pick the plan that matches what you are looking
+            for: jobs, scholarships, or contracts for your company.
           </p>
         </div>
         <Alert tone="info" className="mx-auto mt-6 max-w-2xl">

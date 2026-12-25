@@ -30,7 +30,7 @@ const GUIDES: Guide[] = [
       'Fellowships and training',
     ],
     start: [
-      'Create an account and start your free trial.',
+      'Create an account and start your 7-day free trial.',
       'Fill in your career profile: the jobs you want, your skills, your work history and where you want to work. As you type, we suggest job titles and skills you can add with one click.',
       'Open “Opportunities”. Jobs are listed with the best fits first, and each one tells you why.',
     ],

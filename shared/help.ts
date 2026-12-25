@@ -79,7 +79,7 @@ export const HELP_SECTIONS: Array<[string, Array<[string, string]>]> = [
     [
       [
         'How does the free trial work?',
-        'Every new account starts with 7 days free, with everything included: jobs, scholarships and tenders. The 7 days start to count once online payments are open; until then everything stays free. We tell you two days before your trial ends. If you do not choose a plan, nothing is deleted: you can still see, download and delete everything you made, but matching, alerts and editing stop.',
+        'Every new account starts with a 7-day free trial, with everything included: jobs, scholarships and tenders. The 7 days start to count once online payments are open; until then everything stays free. We tell you two days before your trial ends. If you do not choose a plan, nothing is deleted: you can still see, download and delete everything you made, but matching, alerts and editing stop.',
       ],
       [
         'How do I pay?',

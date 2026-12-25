@@ -217,7 +217,7 @@ export default function Opportunities({ publicMode = false }: { publicMode?: boo
             <>
               Browse openly.{' '}
               <Link to="/signup" className="link">
-                Start a free trial
+                Start a 7-day free trial
               </Link>{' '}
               to see how well each one matches you.
             </>
