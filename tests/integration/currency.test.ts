@@ -49,25 +49,24 @@ describe('amounts in the person’s own currency', () => {
     expect(known?.rates).not.toHaveProperty('BTC');
   });
 
-  it('follows the country of the visit', async () => {
+  it('shows visitors dollars, wherever they are', async () => {
     const c = new Client(env);
-    expect(await money(c, 'UG')).toMatchObject({ currency: 'UGX', source: 'visit', country: 'Uganda' });
-    expect(await money(c, 'FR')).toMatchObject({ currency: 'EUR', country: 'France' });
-    // Unknown and Tor.
-    for (const x of ['', 'XX', 'T1'])
-      expect(await money(c, x)).toMatchObject({ currency: 'USD', source: 'default' });
+    for (const x of ['UG', 'FR', 'US', '', 'XX'])
+      expect(await money(c, x)).toMatchObject({ currency: 'USD', automatic: 'USD', source: 'default' });
   });
 
-  it('puts the profile’s country before the visit, and the person’s choice before both', async () => {
+  it('becomes local once a member chooses a country in the profile, and keeps to their own choice', async () => {
     const c = await signup(env, 'currency@example.test');
-    expect(await money(c, 'FR')).toMatchObject({ currency: 'EUR', source: 'visit' });
+    expect(await money(c, 'FR')).toMatchObject({ currency: 'USD', source: 'default' });
     await c.put('/api/profiles/career', { data: { country: 'Uganda' } });
     expect(await money(c, 'FR')).toMatchObject({ currency: 'UGX', source: 'profile', country: 'Uganda' });
-    expect((await c.patch('/api/auth/me', { currency: 'GBP' })).status).toBe(200);
-    expect(await money(c, 'FR')).toMatchObject({ currency: 'GBP', automatic: 'UGX', source: 'chosen' });
+    for (const own of ['GBP', 'USD']) {
+      expect((await c.patch('/api/auth/me', { currency: own })).status).toBe(200);
+      expect(await money(c, 'FR')).toMatchObject({ currency: own, automatic: 'UGX', source: 'chosen' });
+    }
     // Saving something else keeps the choice.
     await c.patch('/api/auth/me', { name: 'New Name' });
-    expect(await money(c, 'FR')).toMatchObject({ currency: 'GBP' });
+    expect(await money(c, 'FR')).toMatchObject({ currency: 'USD', source: 'chosen' });
     expect((await c.patch('/api/auth/me', { currency: 'BTC' })).status).toBe(400);
     await c.patch('/api/auth/me', { currency: null });
     expect(await money(c, 'FR')).toMatchObject({ currency: 'UGX', source: 'profile' });
@@ -86,11 +85,13 @@ describe('amounts in the person’s own currency', () => {
     expect(await refreshRates(env, NOW, f as any)).toEqual({ failed: true });
     // Rates for a recent day are still used, whatever day they were downloaded.
     forgetRates();
-    expect(await money(new Client(env), 'UG')).toMatchObject({ currency: 'UGX' });
+    const c = await signup(env, 'oldrates@example.test');
+    await c.put('/api/profiles/career', { data: { country: 'Uganda' } });
+    expect(await money(c)).toMatchObject({ currency: 'UGX' });
     await env.DB.prepare('UPDATE exchange_rates SET as_of = ?, fetched_at = ?')
       .bind(old, NOW.toISOString())
       .run();
     forgetRates();
-    expect(await money(new Client(env), 'UG')).toMatchObject({ currency: 'USD', as_of: null });
+    expect(await money(c)).toMatchObject({ currency: 'USD', as_of: null });
   });
 });

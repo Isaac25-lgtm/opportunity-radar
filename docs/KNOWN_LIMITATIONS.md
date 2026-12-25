@@ -26,8 +26,8 @@
   after "Add to Home Screen" (iOS 16.4 or later).
 - **WhatsApp/SMS** channels are not implemented.
 - **Local amounts are estimates.** They use one public daily rate, which differs from what a bank charges, and in some countries from
-  the everyday rate. Payment is in US dollars. A VPN or travel changes the detected country; people can choose their currency.
-- **The site is in English only.** Currency follows the country; language does not.
+  the everyday rate. Payment is in US dollars. Members can choose another currency.
+- **The site is in English only.** Currency follows the member's country; language does not.
 - **Prices are in US dollars.** Pesapal accepts USD card payments; whether mobile-money methods are offered for USD
   depends on the merchant account. Confirm with Pesapal before launch, or offer local-currency prices per country.
 - **No company capability statement.** Companies get tender matching and a tracker, but the CV builder produces

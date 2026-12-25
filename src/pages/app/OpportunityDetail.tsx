@@ -73,7 +73,7 @@ const EVENT_LABEL: Record<string, string> = {
   link_checked: 'Link checked',
 };
 
-/** After a published contract value or salary: about how much it is in the person's own currency. */
+/** After a published contract value or salary: about how much it is in US dollars, or the currency the person picked. */
 function OwnCurrency({ field, text }: { field: string; text: unknown }) {
   const { about, currency, rates } = useMoney();
   if (field === 'value') {

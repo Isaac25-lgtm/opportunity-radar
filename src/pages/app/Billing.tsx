@@ -21,7 +21,7 @@ import { SEGMENT_LABELS, allowsProfileType } from '../../../shared/entitlements'
 
 export default function Billing() {
   const { about, currency } = useMoney();
-  /** What is charged, then roughly how much that is in the person's own currency. */
+  /** What is charged, then roughly how much that is in the currency the person picked, if any. */
   const price = (minor: number, cur: string) => {
     const own = about(toMajor(minor, cur), cur);
     return `${formatMoney(minor, cur)}${own ? ` (${own})` : ''}`;

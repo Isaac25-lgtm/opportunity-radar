@@ -2,7 +2,6 @@ import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PROFILE_TYPES, type ProfileType } from '../../../shared/constants';
-import { countryCode, currencyOfCountry } from '../../../shared/currency';
 import { profileCompleteness } from '../../../shared/completeness';
 import { FormSections } from '../../components/FormBuilder';
 import { Button, ErrorAlert, Progress, Spinner, useConfirm, useToast } from '../../components/ui';
@@ -10,6 +9,7 @@ import { useUnsaved } from '../../components/Unsaved';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useMoney } from '../../lib/money';
+import { countryCode, currencyOfCountry } from '../../../shared/currency';
 import { PROFILE_META, profileSections } from './profileConfigs';
 
 export default function ProfileEditor() {

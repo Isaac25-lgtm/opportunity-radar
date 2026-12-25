@@ -14,9 +14,9 @@ import { useAuth } from './auth';
 
 type Place = {
   currency: string;
-  /** What we would show without a choice. */
+  /** What we show without a choice: dollars, or for members the currency of the country in their profile. */
   automatic: string;
-  source: 'chosen' | 'profile' | 'visit' | 'default';
+  source: 'chosen' | 'profile' | 'default';
   country: string | null;
   rates: Rates;
   as_of: string | null;
@@ -25,8 +25,8 @@ type Place = {
 const DOLLARS: Place = {
   currency: 'USD',
   automatic: 'USD',
-  source: 'default',
   country: null,
+  source: 'default',
   rates: { USD: 1 },
   as_of: null,
 };
@@ -52,9 +52,9 @@ const stored = {
 };
 
 type Money = Place & {
-  /** "UGX 185,000,000 (about $49,900)": the stated amount first, then the person's own currency. */
+  /** "UGX 185,000,000 (about $49,900)": the stated amount first, then dollars or the currency the person picked. */
   stated: (amount: number, currency: string) => string;
-  /** "about UGX 55,500", or null when the amount is already in the person's currency. */
+  /** "about UGX 55,500", or null when the amount is already in that currency. */
   about: (amount: number, currency: string) => string | null;
   choose: (currency: string | null) => Promise<void>;
   reload: () => Promise<void>;
@@ -104,7 +104,7 @@ export function MoneyProvider({ children }: { children: ReactNode }) {
       setPlace((p) => ({
         ...p,
         currency: currency ?? p.automatic,
-        source: currency ? 'chosen' : p.source,
+        source: currency ? 'chosen' : 'default',
       }));
       if (!currency) await reload();
     },

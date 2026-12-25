@@ -36,7 +36,7 @@ import {
   tidyUp,
 } from './domain/alerts';
 import { sendPopUps } from './domain/popups';
-import { isCurrency, countryCode, countryName, currencyOfCountry } from '../shared/currency';
+import { countryCode, countryName, currencyOfCountry, isCurrency } from '../shared/currency';
 import { health } from './lib/health';
 import { sweepFiles } from './lib/files';
 import { loadRates, refreshRates } from './lib/rates';
@@ -81,19 +81,16 @@ app.get('/public/sources', async (c) => {
 });
 
 /**
- * Which currency to show amounts in, and the day's rates. In order: the person's own choice, the country in their
- * profile, the country the visit comes from (Cloudflare tells us; it is not stored), US dollars.
+ * Which currency to show next to stated amounts, and the day's rates. Visitors see US dollars, wherever they are. For
+ * members it is the currency they picked, or the one of the country they chose in their profile.
  */
 app.get('/public/money', async (c) => {
   const u = c.get('user');
   const known = await loadRates(c.env);
-  const from = String(
-    (c.req.raw as { cf?: { country?: string } }).cf?.country ?? c.req.header('cf-ipcountry') ?? '',
-  );
-  let country = /^[A-Z]{2}$/.test(from) && from !== 'XX' ? from : null;
-  let source: 'chosen' | 'profile' | 'visit' | 'default' = country ? 'visit' : 'default';
+  const usable = (cur: string) => cur === 'USD' || !!known?.rates[cur];
+  let country: string | null = null;
   if (u) {
-    const row = await c.env.DB.prepare(
+    const rows = await c.env.DB.prepare(
       `SELECT COALESCE(NULLIF(json_extract(data, '$.country'), ''), NULLIF(json_extract(data, '$.residence_country'), ''),
          NULLIF(json_extract(data, '$.registration_country'), '')) AS country
        FROM profiles WHERE user_id = ? AND deleted_at IS NULL
@@ -101,22 +98,18 @@ app.get('/public/money', async (c) => {
     )
       .bind(u.id)
       .all<{ country: string | null }>();
-    const home = row.results.map((r) => countryCode(r.country)).find(Boolean);
-    if (home) {
-      country = home;
-      source = 'profile';
-    }
+    country = rows.results.map((r) => countryCode(r.country)).find(Boolean) ?? null;
   }
-  const usable = (cur: string) => cur === 'USD' || !!known?.rates[cur];
-  const automatic = usable(currencyOfCountry(country)) ? currencyOfCountry(country) : 'USD';
+  const home = currencyOfCountry(country);
+  const automatic = usable(home) ? home : 'USD';
   const chosen = u && isCurrency(u.currency) && usable(u.currency) ? u.currency : null;
   c.header('Cache-Control', 'no-store');
   return c.json({
     currency: chosen ?? automatic,
     automatic,
-    source: chosen ? 'chosen' : source,
-    signed_in: !!u,
+    source: chosen ? 'chosen' : country ? 'profile' : 'default',
     country: country ? countryName(country) : null,
+    signed_in: !!u,
     rates: known?.rates ?? { USD: 1 },
     as_of: known?.as_of ?? null,
   });

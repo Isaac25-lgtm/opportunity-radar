@@ -723,7 +723,7 @@ export const PROFILE_SECTIONS: Record<ProfileType, SectionDef[]> = {
   ],
 };
 
-/** The same sections, with turnover bands also shown in the person's own currency. */
+/** The same sections, with turnover bands also shown in the currency the person picked. */
 export function profileSections(type: ProfileType, currency: string, rates: Rates): SectionDef[] {
   const own = (usd: number) => {
     const n = convert(usd, 'USD', currency, rates);

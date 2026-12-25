@@ -10,8 +10,8 @@ useful for the reasons behind the design, but where the two differ, the first pa
 | Item                | Value                                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
 | Repository          | https://github.com/Isaac25-lgtm/opportunity-radar, branch `main` (everything is pushed there)            |
-| Live Worker version | `995e55f9-3fbb-4633-8517-824adb2beeb8` at 100%                                                           |
-| Rollback version    | `b2c2f4fc-ab64-4da8-b51a-930ec2b061c1`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
+| Live Worker version | `81c3ee81-33db-4a5f-be7a-311aae3458b8` at 100%                                                           |
+| Rollback version    | `995e55f9-3fbb-4633-8517-824adb2beeb8`. Do not go back past `75db1fbc-…` (it has the missing-script fix) |
 | Migrations          | `0001` to `0012` applied to production, all additive                                                     |
 | Tests               | 546 passing (Vitest). They need no local server: `npx vitest run`                                        |
 | Default branch      | `main` on GitHub. `release/v1.0` is an old branch with nothing that is missing from `main`               |
@@ -27,8 +27,9 @@ useful for the reasons behind the design, but where the two differ, the first pa
 5. "look at the dashboard - give it the look of a proper homepage".
 6. "make sure there are pop up notifications".
 7. "make sure it is ADA compliant since I am going to market it abroad".
-8. Amounts mostly in dollars, but in the local currency of the country a visit comes from or that people select (section 4d). The
-   owner wrote "local language"; it was read as currency, because it answered a question about currencies. Translating the site is not done.
+8. Amounts in US dollars for visitors ("shillings only makes it look locally built", "people trust international systems more"), and
+   local "once someone signs in and selects a geographic region" (25 December, section 4d). This replaces the earlier wish to follow
+   the country of the visit. Translating the site is not done.
 
 Left out on purpose, because they need the owner: online payments and trials (merchant account), email (provider), a
 Gemini adapter, "agents", WhatsApp, Google Calendar sync, a new headline, a CI workflow.
@@ -101,12 +102,14 @@ dropped read is retried once (saves never are); page titles; plainer wording.
 Target WCAG 2.2 AA, the standard behind the ADA. The rules for new code, the checker (`node scripts/a11y.mjs <address>`) and what is still open are in
 [ACCESSIBILITY.md](ACCESSIBILITY.md). Run the checker on the preview before each release. Never write "certified" on the site.
 
-## 4d. Amounts in the person's own currency
+## 4d. Amounts: US dollars first, local for members
 
-- **Which currency:** the person's choice, then the country in their profile (career, academic, business), then the country of the
-  visit (`request.cf.country`, never stored), then US dollars. Decided in `GET /api/public/money` (`worker/index.ts`).
-- **Choice:** "Show amounts in" in the footer, under the prices and in Settings. Saved in `users.currency` (NULL = automatic) or, for
-  visitors, `localStorage` (`or-currency`).
+- **Visitors see US dollars only**, wherever they are (the owner's decision, 25 December 2026). Do not bring back detection by the
+  country of the visit.
+- **Members** see their own currency small, next to the dollars, once they choose a country in their profile (career, academic,
+  business, in that order). `GET /api/public/money` (`worker/index.ts`) decides. The plan price in large type is always in dollars.
+- **Choice:** "Currency" in the footer and in Settings. Saved in `users.currency` (NULL = follow the profile) or, for visitors,
+  `localStorage` (`or-currency`).
 - **Rates:** `worker/lib/rates.ts`, step `rates` of the 15-minute schedule, at most once in 20 hours. Free public-domain feed
   (fawazahmed0/currency-api) with a mirror, checked before it is stored in `exchange_rates`. Rates older than 14 days are not used:
   the site goes back to dollars.

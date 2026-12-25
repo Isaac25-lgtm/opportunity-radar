@@ -176,7 +176,7 @@ Live A4 preview, four templates (${Object.values(CV_TEMPLATE_LABELS)
 - Settings: change your password, connect Google sign-in (when available), change your timezone, export all your data, or permanently delete your account.
 
 ## Currency
-Plans are priced and charged in US dollars. The site also shows about how much that is in the person's own currency, chosen from the country in their profile or, without one, the country they are visiting from. They can change it with "Show amounts in" at the bottom of public pages or in [Settings](/app/settings). Converted amounts are approximate and use daily rates. You do not know today's rate, so never convert an amount yourself.
+Plans are priced and charged in US dollars. Visitors see US dollars in every country. Once a member chooses a country in their profile, the site also shows about how much that is in the currency of that country. They can pick another currency under "Currency" in [Settings](/app/settings) or at the bottom of public pages. Converted amounts are approximate and use daily rates. You do not know today's rate, so never convert an amount yourself.
 
 ## Plans (current prices; browsing every listing is free on every plan; limits are enforced by the server)
 ${planLines(plans)}

@@ -37,7 +37,7 @@ export type AppUser = {
   role: 'user' | 'admin';
   status: string;
   timezone: string;
-  /** Chosen currency for amounts; null means automatic. */
+  /** Chosen currency for amounts; null means the one of the profile's country. */
   currency: string | null;
   onboarded_at: string | null;
   created_at: string;

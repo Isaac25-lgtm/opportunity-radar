@@ -101,7 +101,7 @@ export default function Settings() {
             options={TZS.map((t) => ({ value: t, label: t.replaceAll('_', ' ') }))}
             hint="Used for deadlines and quiet hours."
           />
-          <CurrencyPicker hint="Automatic follows the country in your profile, then where you are visiting from. Saved as soon as you choose." />
+          <CurrencyPicker hint="Prices are in US dollars. The currency of the country in your profile is shown next to them. Saved as soon as you choose." />
         </div>
         <Button
           loading={busy === 'acct'}

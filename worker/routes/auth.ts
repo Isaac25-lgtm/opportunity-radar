@@ -111,7 +111,7 @@ authRoutes.patch('/me', async (c) => {
     z.object({
       name: z.string().trim().min(2).max(120).optional(),
       timezone: z.string().max(60).optional(),
-      /** Currency for amounts; null goes back to automatic. */
+      /** Currency for amounts; null goes back to the one of the profile's country. */
       currency: z.string().refine(isCurrency, 'Choose a currency from the list.').nullable().optional(),
       onboarded: z.boolean().optional(),
     }),

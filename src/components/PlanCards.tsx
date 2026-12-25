@@ -8,7 +8,6 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { fmtDate } from '../lib/format';
 import { useMoney } from '../lib/money';
-import { CurrencyPicker } from './CurrencyPicker';
 import { ButtonLink, cx, useLoad } from './ui';
 
 export type Plan = {
@@ -28,7 +27,7 @@ export const usePlans = () => useLoad(() => api.get<PlansResponse>('/billing/pla
 const FEATURED = 'pro';
 
 /**
- * What people pay: the person's own currency first, so the price is easy to judge, then the exact amount charged.
+ * What people pay, in US dollars: that is the standard for everyone. Members see their own currency as a guide underneath.
  */
 function Price({ plan: p }: { plan: Plan }) {
   const { currency, rates } = useMoney();
@@ -38,27 +37,27 @@ function Price({ plan: p }: { plan: Plan }) {
   return (
     <div className="mt-5">
       <p className="whitespace-nowrap font-display text-[30px] font-semibold leading-tight tracking-display">
-        {local ? formatAmount(roughly(own), currency) : charged}
+        {charged}
       </p>
-      <p className="mt-0.5 text-sm text-ink-500">{local ? 'a month, approximately' : 'a month'}</p>
+      <p className="mt-0.5 text-sm text-ink-500">a month</p>
       <p className="text-sm text-ink-500">
         {!p.price_minor
           ? 'Nothing to pay'
           : local
-            ? `You pay ${charged} in US dollars`
+            ? `About ${formatAmount(roughly(own), currency)}`
             : 'Paid in US dollars'}
       </p>
     </div>
   );
 }
 
-/** Under the cards: how prices work, and the choice of currency. */
+/** Under the cards: how prices work. The choice of currency is in the footer and in Settings. */
 export function PriceNote({ children }: { children?: ReactNode }) {
   const { currency, as_of } = useMoney();
   return (
     <div className="mx-auto mt-8 flex max-w-3xl flex-col items-center gap-5 text-center">
       <p className="text-[14.5px] text-ink-500">
-        Plans are paid in US dollars, one month at a time, and do not renew automatically.{' '}
+        Plans are priced and paid in US dollars, one month at a time, and do not renew automatically.{' '}
         {currency !== 'USD' && as_of && (
           <>
             Amounts in {currencyName(currency)} are approximate, using the exchange rate of {fmtDate(as_of)}
@@ -67,7 +66,6 @@ export function PriceNote({ children }: { children?: ReactNode }) {
         )}
         {children}
       </p>
-      <CurrencyPicker className="w-full max-w-xs text-left" />
     </div>
   );
 }
